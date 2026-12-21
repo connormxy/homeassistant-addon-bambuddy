@@ -1,31 +1,71 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:base"
+    "config:recommended"
   ],
-  "baseBranches": ["dev"],
-  "ignoreDeps": ["gunicorn", "newrelic"],
+  "baseBranches": [
+    "dev"
+  ],
+  "packageRules": [
+    {
+      "description": "Track stable semver tags for upstream Bambuddy GHCR image (avoiding v-prefixed or prerelease tags)",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/maziggy/bambuddy"],
+      "versioning": "semver",
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/",
+      "pinDigests": false
+    },
+    {
+      "description": "Track bambuddy-X.Y.Z release tags for upstream Bambu Studio API GHCR image",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/maziggy/bambu-studio-api"],
+      "versioning": "regex:^bambuddy-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      "allowedVersions": "/^bambuddy-[0-9]+\\.[0-9]+\\.[0-9]+$/",
+      "pinDigests": false
+    },
+    {
+      "description": "Track dated YYYY.M.D release tags for official Obico ML CPU GHCR image",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/thespaghettidetective/obico-ml-api-cpu"],
+      "versioning": "regex:^(?<major>\\d{4})\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      "allowedVersions": "/^[0-9]{4}\\.[0-9]+\\.[0-9]+$/",
+      "pinDigests": false
+    },
+    {
+      "description": "Keep slicer-api-orca runtime on Ubuntu 24.04 LTS to match official Ubuntu2404 OrcaSlicer AppImages",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ubuntu", "docker.io/library/ubuntu"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "Keep slicer-api-orca builder on Node 22 LTS to match NodeSource 22.x runtime",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["node", "docker.io/library/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ],
   "customManagers": [
     {
       "customType": "regex",
-      "fileMatch": ["^bambuddy/Dockerfile$"],
-      "matchStrings": ["ARG BAMBUDDY_VERSION=\"(?<currentValue>.*?)\""],
-      "depNameTemplate": "maziggy/bambuddy",
-      "datasourceTemplate": "github-releases"
+      "description": "Track official OrcaSlicer GitHub releases for AppImage downloads in slicer-api-orca/Dockerfile",
+      "managerFilePatterns": ["/^slicer-api-orca\\/Dockerfile$/"],
+      "matchStrings": ["ARG ORCA_VERSION=(?<currentValue>[^\\s\\r\\n]+)"],
+      "depNameTemplate": "OrcaSlicer/OrcaSlicer",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v?(?<version>\\d+\\.\\d+\\.\\d+)$",
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
-      "fileMatch": ["^slicer-api-orca/Dockerfile$"],
-      "matchStrings": ["ARG ORCA_VERSION=(?<currentValue>.*?)\\n"],
-      "depNameTemplate": "SoftFever/OrcaSlicer",
-      "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
-      "fileMatch": ["^slicer-api-bambu/Dockerfile$"],
-      "matchStrings": ["ARG BAMBU_VERSION=(?<currentValue>.*?)\\n"],
-      "depNameTemplate": "bambulab/BambuStudio",
-      "datasourceTemplate": "github-releases"
+      "description": "Track upstream maziggy/orca-slicer-api HEAD commit on bambuddy/profile-resolver branch",
+      "managerFilePatterns": ["/^slicer-api-orca\\/Dockerfile$/"],
+      "matchStrings": ["ARG ORCA_API_SHA=(?<currentDigest>[0-9a-f]{40})"],
+      "depNameTemplate": "maziggy/orca-slicer-api",
+      "packageNameTemplate": "https://github.com/maziggy/orca-slicer-api",
+      "currentValueTemplate": "bambuddy/profile-resolver",
+      "datasourceTemplate": "git-refs"
     }
   ]
 }

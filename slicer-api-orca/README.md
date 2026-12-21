@@ -1,15 +1,24 @@
-# Bambuddy Slicer API
+# Bambuddy Slicer API (OrcaSlicer)
 
-A headless OrcaSlicer API sidecar container for Bambuddy Auto-Slicing.
+A headless OrcaSlicer API sidecar container for local, cloud-independent slicing in [Bambuddy](https://github.com/connormxy/homeassistant-addon-bambuddy).
 
-This Home Assistant add-on wraps `ghcr.io/maziggy/orca-slicer-api` so it can be run as a sidecar alongside the Bambuddy add-on.
+![Supports aarch64 Architecture][aarch64-shield] ![Supports amd64 Architecture][amd64-shield]
 
-## Configuration
+[aarch64-shield]: https://img.shields.io/badge/aarch64-yes-green.svg
+[amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
 
-1. Start this add-on. Make sure port `3003` is exposed in the network settings.
-2. In your Bambuddy add-on's Web UI, go to **Settings → Workflow → Slicer**.
-3. Turn on **Use Slicer API**.
-4. Set the **Sidecar URL** to `http://localhost:3003` (since Bambuddy runs on host networking).
+This multi-arch Home Assistant add-on builds `maziggy/orca-slicer-api` (`bambuddy/profile-resolver`) together with the official **OrcaSlicer `2.5.4`** AppImages and bundled Bambu Lab (`BBL`) profiles for both `amd64` and `aarch64` hosts.
+
+## Quick Setup
+
+1. Install and start this add-on (port `3003` is mapped by default).
+2. In the main **Bambuddy** add-on config, `orcaslicer_api_url` already defaults to `http://127.0.0.1:3003`.
+3. In the Bambuddy Web UI, open **Settings → Workflow → Slicer** and select **OrcaSlicer** as your active slicer.
 
 ## Persistent Data
-Slicer API sidecars are completely stateless. They do not save any files or store any data between reboots. As such, they do not create any folders or expose any files to your Home Assistant `/share` directory. All persistent data (like your customized slicing presets) are stored securely by the main Bambuddy application in its SQLite database.
+
+User-uploaded custom slicing profiles are stored in `/share/bambuddy/slicer/orca` (or `/share/bambuddy-dev/slicer/orca` when running the Dev channel) so they persist across container restarts and updates without colliding between release channels.
+
+## Documentation
+
+See [DOCS.md](DOCS.md) for port configuration, bundled profiles, health checks, and troubleshooting.

@@ -1,14 +1,24 @@
-# Bambuddy Slicer API (Bambu)
+# Bambuddy Slicer API (Bambu Studio)
 
-A headless Bambu Studio API sidecar container for Bambuddy Auto-Slicing.
+A headless Bambu Studio API sidecar container for local, cloud-independent slicing in [Bambuddy](https://github.com/connormxy/homeassistant-addon-bambuddy).
 
-This Home Assistant add-on wraps `ghcr.io/maziggy/orca-slicer-api` (bambu variant) so it can be run as a sidecar alongside the Bambuddy add-on.
-## Configuration
+![Supports amd64 Architecture][amd64-shield] ![Does not support aarch64 Architecture][aarch64-shield]
 
-1. Start this add-on. Make sure port `3001` is exposed in the network settings.
-2. In your Bambuddy add-on's Web UI, go to **Settings → Workflow → Slicer**.
-3. Turn on **Use Slicer API**.
-4. Set the **Sidecar URL** to `http://localhost:3001` (since Bambuddy runs on host networking).
+[amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
+[aarch64-shield]: https://img.shields.io/badge/aarch64-no-red.svg
+
+This Home Assistant add-on wraps the official `ghcr.io/maziggy/bambu-studio-api:bambuddy-1.4.0` image (bundling Bambu Studio `02.09.02.65` CLI) so it runs cleanly alongside the main Bambuddy add-on on `amd64` Home Assistant hosts.
+
+## Quick Setup
+
+1. Install and start this add-on (port `3001` is mapped by default).
+2. In the main **Bambuddy** add-on config, `bambu_studio_api_url` already defaults to `http://127.0.0.1:3001`.
+3. In the Bambuddy Web UI, open **Settings → Workflow → Slicer** and select **Bambu Studio** as your active slicer.
 
 ## Persistent Data
-Slicer API sidecars are completely stateless. They do not save any files or store any data between reboots. As such, they do not create any folders or expose any files to your Home Assistant `/share` directory. All persistent data (like your customized slicing presets) are stored securely by the main Bambuddy application in its SQLite database.
+
+User-uploaded custom slicing profiles are stored in `/share/bambuddy/slicer/bambu` (or `/share/bambuddy-dev/slicer/bambu` when running the Dev channel) so they persist across container restarts and updates without colliding between release channels.
+
+## Documentation
+
+See [DOCS.md](DOCS.md) for port configuration, health checks, and troubleshooting.
