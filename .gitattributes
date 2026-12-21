@@ -1,0 +1,7 @@
+# Enforce Unix LF line endings for container scripts, patches, and s6-overlay files
+*.sh text eol=lf
+*.patch text eol=lf
+Dockerfile text eol=lf
+**/s6-rc.d/** text eol=lf
+**/rootfs/etc/s6-overlay/** text eol=lf
+**/rootfs/app/scripts/*.py text eol=lf

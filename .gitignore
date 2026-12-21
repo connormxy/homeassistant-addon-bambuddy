@@ -256,4 +256,8 @@ cython_debug/
 #.idea/
 
 scratch/
+.private/
 .agents/
+AGENTS.md
+deferred_ideas.md
+.promote-config.json
