@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.4] - 2026-12-21
+
+- **Upstream Bump**: Upgraded OrcaSlicer to `2.5.4` (official `OrcaSlicer/OrcaSlicer` AppImages for both `amd64` and `aarch64`) and pinned `maziggy/orca-slicer-api` to `a635713` for deterministic, cache-busted builds.
+- **Bundled Profile Support**: Integrated upstream `fetch-bundled-profiles.sh` and `BUNDLED_PROFILES_PATH=/app/bundled-profiles/BBL` so the profile resolver works with OrcaSlicer `2.5.0+` binary preset caches (`.opc`).
+- **Runtime & Permissions Fixes**: Set explicit `SLICER_FLAVOR=orca` (preventing BambuStudio CLI quirks from applying to OrcaSlicer), added `chmod -R a+rX squashfs-root`, pruned devDependencies, and auto-created `$DATA_PATH` at startup to prevent `HTTP 503` / `ENOENT`.
+- **3-Tier Storage Isolation**: Auto-detect local/dev/prod add-on channel at startup (via Supervisor `/addons/self/info` slug with `HOSTNAME` fallback) to isolate `DATA_PATH` across `/share/bambuddy-local/slicer/orca`, `/share/bambuddy-dev/slicer/orca`, and `/share/bambuddy/slicer/orca`, while honoring explicit `DATA_PATH` overrides.
+
 ## [2.4.2.7] - 2026-07-28
 
 - **Fix**: Migrated base image from Debian Bookworm to Ubuntu 24.04. This is required because upstream OrcaSlicer v2.4.2 AppImages are now compiled strictly on Ubuntu 24.04, demanding `glibc 2.39`. This resolves the immediate `GLIBC_2.38` and `GLIBCXX_3.4.32 not found` crashes.

@@ -1,70 +1,100 @@
-FROM ubuntu:24.04 AS build
+FROM node:22-bookworm AS build
 
-ARG ORCA_VERSION=2.4.2
+ARG ORCA_VERSION=2.5.4
 ARG TARGETARCH
-
-# Install build dependencies and Node.js 22
-RUN apt-get update && apt-get install -y \
-    git curl ca-certificates gnupg \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y nodejs \
-    && rm -rf /var/lib/apt/lists/*
+ARG BUILD_ARCH
 
 WORKDIR /app
 
-# Clone the repository
-RUN git clone -b bambuddy/profile-resolver https://github.com/maziggy/orca-slicer-api.git .
+# Download official OrcaSlicer AppImage (amd64 & aarch64) from OrcaSlicer/OrcaSlicer.
+# set -e + curl -f + retries prevent silent extraction failures on transient GitHub 504s.
+# chmod -R a+rX fixes 0700 directory permissions introduced in OrcaSlicer 2.5.0+.
+RUN set -e; \
+    ARCH="${TARGETARCH:-${BUILD_ARCH:-amd64}}"; \
+    case "$ARCH" in \
+        aarch64|arm64) \
+            echo "Downloading official ARM64 AppImage from OrcaSlicer/OrcaSlicer v${ORCA_VERSION}..."; \
+            URL="https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v${ORCA_VERSION}/OrcaSlicer_Linux_AppImage_Ubuntu2404_aarch64_V${ORCA_VERSION}.AppImage"; \
+            ;; \
+        amd64|x86_64) \
+            echo "Downloading official AMD64 AppImage from OrcaSlicer/OrcaSlicer v${ORCA_VERSION}..."; \
+            URL="https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v${ORCA_VERSION}/OrcaSlicer_Linux_AppImage_Ubuntu2404_V${ORCA_VERSION}.AppImage"; \
+            ;; \
+        *) \
+            echo "ERROR: Unsupported architecture: $ARCH" >&2; \
+            exit 1; \
+            ;; \
+    esac; \
+    curl -fL --retry 10 --retry-all-errors --retry-delay 30 -o orca.AppImage "$URL"; \
+    chmod +x orca.AppImage; \
+    ./orca.AppImage --appimage-extract > /dev/null; \
+    rm orca.AppImage; \
+    chmod -R a+rX squashfs-root; \
+    if [ -n "$(find squashfs-root -type d ! -perm -o=rx)" ]; then \
+        echo "ERROR: squashfs-root has directories other users cannot enter" >&2; \
+        exit 1; \
+    fi; \
+    if [ ! -f squashfs-root/resources/profiles/BBL.json ] && [ ! -f squashfs-root/resources/profiles/BBL.opc ]; then \
+        echo "ERROR: extracted AppImage has no resources/profiles/BBL.json or BBL.opc" >&2; \
+        exit 1; \
+    fi
 
-# Download OrcaSlicer based on architecture
-# AMD64: Use official AppImage from SoftFever/OrcaSlicer
-# ARM64: Use custom-built AppImage from kldzj/orca-slicer-arm64
-RUN if [ "$TARGETARCH" = "arm64" ]; then \
-	echo "Downloading ARM64 AppImage from kldzj/orca-slicer-arm64..."; \
-	curl -o orca.AppImage -L "https://github.com/kldzj/orca-slicer-arm64/releases/download/v${ORCA_VERSION}-arm64/OrcaSlicer-${ORCA_VERSION}-arm64-linux.AppImage"; \
-	chmod +x orca.AppImage; \
-	./orca.AppImage --appimage-extract; \
-	rm orca.AppImage; \
-	else \
-	echo "Downloading AMD64 AppImage from OrcaSlicer/OrcaSlicer..."; \
-	curl -o orca.AppImage -L "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v${ORCA_VERSION}/OrcaSlicer_Linux_AppImage_Ubuntu2404_V${ORCA_VERSION}.AppImage"; \
-	chmod +x orca.AppImage; \
-	./orca.AppImage --appimage-extract; \
-	rm orca.AppImage; \
-	fi
-
-RUN npm ci
-
-RUN npm run build
+# Pin and cache-bust upstream orca-slicer-api checkout right before cloning.
+ARG ORCA_API_SHA=a6357139e4d952186fd00983264db28d378d4e12
+RUN set -e; \
+    git clone --branch bambuddy/profile-resolver https://github.com/maziggy/orca-slicer-api.git /app/api; \
+    cd /app/api; \
+    git checkout --detach "${ORCA_API_SHA}"; \
+    chmod +x scripts/fetch-bundled-profiles.sh; \
+    scripts/fetch-bundled-profiles.sh /app/squashfs-root "${ORCA_VERSION}" /app/bundled-profiles; \
+    npm ci; \
+    npm run build; \
+    npm prune --omit=dev
 
 FROM ubuntu:24.04
 
-# Install runtime dependencies and Node.js 22
+LABEL \
+  org.opencontainers.image.title="Bambuddy Slicer API (OrcaSlicer)" \
+  org.opencontainers.image.description="A headless OrcaSlicer sidecar container for cloud-independent slicing in Bambuddy." \
+  org.opencontainers.image.source="https://github.com/connormxy/homeassistant-addon-bambuddy" \
+  org.opencontainers.image.licenses="AGPL-3.0-or-later"
+
+# Install runtime dependencies and Node.js 22 (dropping bundled npm/corepack from runtime)
 RUN apt-get update \
-	&& apt-get upgrade -y \
-	&& apt-get install -y --no-install-recommends \
-	curl ca-certificates gnupg \
-	libgl1 libgl1-mesa-dri libegl1 libopengl0 libglu1-mesa \
-	libsm6 libice6 libmspack0 \
-	libgtk-3-0 \
-	libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
-	libwebkit2gtk-4.1-0 \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y nodejs \
-	&& update-ca-certificates \
-	&& rm -rf /var/lib/apt/lists/*
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends \
+       curl ca-certificates gnupg \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" | tee /etc/apt/sources.list.d/nodesource.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+       nodejs \
+       libgl1 libgl1-mesa-dri libegl1 libopengl0 libglu1-mesa \
+       libsm6 libice6 libmspack0 \
+       libgtk-3-0 \
+       libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
+       libwebkit2gtk-4.1-0 \
+    && update-ca-certificates \
+    && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/corepack \
+          /usr/bin/npm /usr/bin/npx /usr/bin/corepack \
+    && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build /app/dist/src /app/dist
-COPY --from=build /app/node_modules /app/node_modules
+COPY --from=build /app/api/dist/src /app/dist
+COPY --from=build /app/api/node_modules /app/node_modules
 COPY --from=build /app/squashfs-root /app/squashfs-root
+COPY --from=build /app/bundled-profiles /app/bundled-profiles
 
-ENV PORT=3003
-ENV ORCASLICER_PATH=/app/squashfs-root/AppRun
-ENV DATA_PATH=/share/bambuddy/slicer/orca
-ENV NODE_ENV=production
+ENV PORT=3003 \
+    ORCASLICER_PATH=/app/squashfs-root/AppRun \
+    BUNDLED_PROFILES_PATH=/app/bundled-profiles/BBL \
+    DATA_PATH="" \
+    NODE_ENV=production \
+    SLICER_FLAVOR=orca
 
 EXPOSE 3003
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-	CMD curl -f http://localhost:3003/health || exit 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:3003/health || exit 1
 
-CMD ["node", "/app/dist/index.js"]
+CMD ["sh", "-c", "set -e; if [ -z \"${DATA_PATH:-}\" ]; then ID=\"\"; if [ -n \"${SUPERVISOR_TOKEN:-}\" ]; then ID=$(curl -fsS --max-time 3 -H \"Authorization: Bearer ${SUPERVISOR_TOKEN}\" http://supervisor/addons/self/info 2>/dev/null | grep -o '\"slug\"[[:space:]]*:[[:space:]]*\"[^\"]*\"' | head -n 1 | cut -d'\"' -f4 || true); fi; [ -n \"$ID\" ] || ID=\"${HOSTNAME:-}\"; case \"$(printf '%s' \"$ID\" | tr '[:upper:]' '[:lower:]')\" in *local*) DATA_PATH=/share/bambuddy-local/slicer/orca ;; *dev*) DATA_PATH=/share/bambuddy-dev/slicer/orca ;; *) DATA_PATH=/share/bambuddy/slicer/orca ;; esac; fi; export DATA_PATH; mkdir -p \"$DATA_PATH\"; echo \"Using DATA_PATH=${DATA_PATH}\"; exec node /app/dist/index.js"]

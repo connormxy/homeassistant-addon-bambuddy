@@ -5,6 +5,24 @@ on:
     branches:
       - main
       - dev
+  workflow_dispatch:
+    inputs:
+      build_bambuddy:
+        description: "Build bambuddy"
+        type: boolean
+        default: true
+      build_obico:
+        description: "Build obico-ml-api"
+        type: boolean
+        default: true
+      build_slicer_bambu:
+        description: "Build slicer-api-bambu"
+        type: boolean
+        default: true
+      build_slicer_orca:
+        description: "Build slicer-api-orca"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -12,9 +30,48 @@ permissions:
   id-token: write
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    name: Detect changed add-ons
+    outputs:
+      bambuddy: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_bambuddy) || (github.event_name == 'push' && (steps.filter.outputs.bambuddy == 'true' || steps.filter.outputs.workflow == 'true')) }}
+      obico: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_obico) || (github.event_name == 'push' && (steps.filter.outputs.obico == 'true' || steps.filter.outputs.workflow == 'true')) }}
+      slicer_bambu: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_slicer_bambu) || (github.event_name == 'push' && (steps.filter.outputs.slicer_bambu == 'true' || steps.filter.outputs.workflow == 'true')) }}
+      slicer_orca: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_slicer_orca) || (github.event_name == 'push' && (steps.filter.outputs.slicer_orca == 'true' || steps.filter.outputs.workflow == 'true')) }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Filter changed paths
+        if: github.event_name == 'push'
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          base: ${{ github.ref_name }}
+          filters: |
+            workflow:
+              - '.github/workflows/builder.yaml'
+            bambuddy:
+              - 'bambuddy/**'
+            obico:
+              - 'obico-ml-api/**'
+            slicer_bambu:
+              - 'slicer-api-bambu/**'
+            slicer_orca:
+              - 'slicer-api-orca/**'
+
   init:
     runs-on: ubuntu-latest
     name: Initialize builds
+    needs: changes
+    if: >-
+      needs.changes.outputs.bambuddy == 'true' ||
+      needs.changes.outputs.obico == 'true' ||
+      needs.changes.outputs.slicer_bambu == 'true' ||
+      needs.changes.outputs.slicer_orca == 'true'
     outputs:
       bambuddy: ${{ steps.bambuddy.outputs.matrix }}
       obico: ${{ steps.obico.outputs.matrix }}
@@ -23,28 +80,28 @@ jobs:
     steps:
       - name: Get bambuddy matrix
         id: bambuddy
-        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@master
+        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           architectures: '["aarch64", "amd64"]'
           image-name: ${{ github.ref_name == 'dev' && 'bambuddy-dev' || 'bambuddy' }}
 
       - name: Get obico matrix
         id: obico
-        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@master
+        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           architectures: '["aarch64", "amd64"]'
           image-name: ${{ github.ref_name == 'dev' && 'obico-ml-api-dev' || 'obico-ml-api' }}
 
       - name: Get slicer_bambu matrix
         id: slicer_bambu
-        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@master
+        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           architectures: '["amd64"]'
           image-name: ${{ github.ref_name == 'dev' && 'slicer-api-bambu-dev' || 'slicer-api-bambu' }}
 
       - name: Get slicer_orca matrix
         id: slicer_orca
-        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@master
+        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           architectures: '["aarch64", "amd64"]'
           image-name: ${{ github.ref_name == 'dev' && 'slicer-api-orca-dev' || 'slicer-api-orca' }}
@@ -52,13 +109,14 @@ jobs:
   # bambuddy
   build_bambuddy:
     name: Build bambuddy ${{ matrix.arch }}
-    needs: init
+    needs: [changes, init]
+    if: needs.changes.outputs.bambuddy == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.init.outputs.bambuddy) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get version
         id: version
         shell: bash
@@ -66,7 +124,7 @@ jobs:
           version=$(grep -E '^version: ' bambuddy/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
           echo "version=$version" >> $GITHUB_OUTPUT
       - name: Build image
-        uses: home-assistant/builder/actions/build-image@master
+        uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           arch: ${{ matrix.arch }}
           context: bambuddy
@@ -77,13 +135,16 @@ jobs:
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
           push: "true"
           version: ${{ steps.version.outputs.version }}
+          cache-gha-scope: bambuddy-${{ github.ref_name }}
+          cache-image-tag: ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
 
   manifest_bambuddy:
     name: Publish bambuddy manifest
-    needs: [init, build_bambuddy]
+    needs: [changes, init, build_bambuddy]
+    if: needs.changes.outputs.bambuddy == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get version
         id: version
         shell: bash
@@ -91,7 +152,7 @@ jobs:
           version=$(grep -E '^version: ' bambuddy/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
           echo "version=$version" >> $GITHUB_OUTPUT
       - name: Publish manifest
-        uses: home-assistant/builder/actions/publish-multi-arch-manifest@master
+        uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           architectures: '["aarch64", "amd64"]'
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
@@ -103,13 +164,14 @@ jobs:
   # obico-ml-api
   build_obico:
     name: Build obico-ml-api ${{ matrix.arch }}
-    needs: init
+    needs: [changes, init]
+    if: needs.changes.outputs.obico == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.init.outputs.obico) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get version
         id: version
         shell: bash
@@ -117,7 +179,7 @@ jobs:
           version=$(grep -E '^version: ' obico-ml-api/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
           echo "version=$version" >> $GITHUB_OUTPUT
       - name: Build image
-        uses: home-assistant/builder/actions/build-image@master
+        uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           arch: ${{ matrix.arch }}
           context: obico-ml-api
@@ -128,15 +190,17 @@ jobs:
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
           push: "true"
           version: ${{ steps.version.outputs.version }}
-          cache-image-tag: "bypass-cache"
           cache-gha: "false"
+          cache-gha-scope: obico-ml-api-${{ github.ref_name }}
+          cache-image-tag: ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
 
   manifest_obico:
     name: Publish obico-ml-api manifest
-    needs: [init, build_obico]
+    needs: [changes, init, build_obico]
+    if: needs.changes.outputs.obico == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get version
         id: version
         shell: bash
@@ -144,7 +208,7 @@ jobs:
           version=$(grep -E '^version: ' obico-ml-api/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
           echo "version=$version" >> $GITHUB_OUTPUT
       - name: Publish manifest
-        uses: home-assistant/builder/actions/publish-multi-arch-manifest@master
+        uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           architectures: '["aarch64", "amd64"]'
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
@@ -156,13 +220,14 @@ jobs:
   # slicer-api-bambu
   build_slicer_bambu:
     name: Build slicer-api-bambu ${{ matrix.arch }}
-    needs: init
+    needs: [changes, init]
+    if: needs.changes.outputs.slicer_bambu == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.init.outputs.slicer_bambu) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get version
         id: version
         shell: bash
@@ -170,7 +235,7 @@ jobs:
           version=$(grep -E '^version: ' slicer-api-bambu/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
           echo "version=$version" >> $GITHUB_OUTPUT
       - name: Build image
-        uses: home-assistant/builder/actions/build-image@master
+        uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           arch: ${{ matrix.arch }}
           context: slicer-api-bambu
@@ -181,13 +246,16 @@ jobs:
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
           push: "true"
           version: ${{ steps.version.outputs.version }}
+          cache-gha-scope: slicer-api-bambu-${{ github.ref_name }}
+          cache-image-tag: ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
 
   manifest_slicer_bambu:
     name: Publish slicer-api-bambu manifest
-    needs: [init, build_slicer_bambu]
+    needs: [changes, init, build_slicer_bambu]
+    if: needs.changes.outputs.slicer_bambu == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get version
         id: version
         shell: bash
@@ -195,7 +263,7 @@ jobs:
           version=$(grep -E '^version: ' slicer-api-bambu/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
           echo "version=$version" >> $GITHUB_OUTPUT
       - name: Publish manifest
-        uses: home-assistant/builder/actions/publish-multi-arch-manifest@master
+        uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           architectures: '["amd64"]'
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
@@ -207,13 +275,14 @@ jobs:
   # slicer-api-orca
   build_slicer_orca:
     name: Build slicer-api-orca ${{ matrix.arch }}
-    needs: init
+    needs: [changes, init]
+    if: needs.changes.outputs.slicer_orca == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.init.outputs.slicer_orca) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get version
         id: version
         shell: bash
@@ -221,7 +290,7 @@ jobs:
           version=$(grep -E '^version: ' slicer-api-orca/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
           echo "version=$version" >> $GITHUB_OUTPUT
       - name: Build image
-        uses: home-assistant/builder/actions/build-image@master
+        uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           arch: ${{ matrix.arch }}
           context: slicer-api-orca
@@ -232,13 +301,16 @@ jobs:
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
           push: "true"
           version: ${{ steps.version.outputs.version }}
+          cache-gha-scope: slicer-api-orca-${{ github.ref_name }}
+          cache-image-tag: ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
 
   manifest_slicer_orca:
     name: Publish slicer-api-orca manifest
-    needs: [init, build_slicer_orca]
+    needs: [changes, init, build_slicer_orca]
+    if: needs.changes.outputs.slicer_orca == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get version
         id: version
         shell: bash
@@ -246,7 +318,7 @@ jobs:
           version=$(grep -E '^version: ' slicer-api-orca/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
           echo "version=$version" >> $GITHUB_OUTPUT
       - name: Publish manifest
-        uses: home-assistant/builder/actions/publish-multi-arch-manifest@master
+        uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           architectures: '["aarch64", "amd64"]'
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}

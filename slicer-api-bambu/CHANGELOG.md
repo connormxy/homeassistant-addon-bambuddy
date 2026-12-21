@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.2.65] - 2026-12-21
+
+- **Pre-built Upstream Base**: Switched to wrapping upstream `ghcr.io/maziggy/bambu-studio-api:bambuddy-1.4.0` (bundling Bambu Studio `02.09.02.65` and `orca-slicer-api` `a635713`), eliminating redundant AppImage downloads and fragile asset-regex failures in CI.
+- **Data Path Startup Fix**: Automatically create `$DATA_PATH` on container startup (`mkdir -p "$DATA_PATH"`), resolving `HTTP 503` / `ENOENT` healthcheck failures on fresh installs.
+- **3-Tier Storage Isolation**: Auto-detect local/dev/prod add-on channel at startup (via Supervisor `/addons/self/info` slug with `HOSTNAME` fallback) to isolate `DATA_PATH` across `/share/bambuddy-local/slicer/bambu`, `/share/bambuddy-dev/slicer/bambu`, and `/share/bambuddy/slicer/bambu`, while honoring explicit `DATA_PATH` overrides.
+- **Runtime Alignment**: Explicitly set `SLICER_FLAVOR=bambu` and updated container healthcheck to `127.0.0.1:3001` with a 30s start period.
+
 ## [02.07.01.62.6] - 2026-07-27
 
 **Notice**: Apologies for recent broken updates during this transition; the new Docker build pipeline issues have been fully resolved, and this update delivers the stable, pre-built containers.
