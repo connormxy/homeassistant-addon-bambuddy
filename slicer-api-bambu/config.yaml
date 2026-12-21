@@ -1,3 +1,4 @@
+# https://contributors.home-assistant.io/apps/reference/configuration/
 name: "Bambuddy Slicer API (Bambu Studio) (DEV)"
 version: "2.9.2.65-dev0"
 slug: bambuddy_bambu_studio_api_dev
@@ -9,16 +10,9 @@ arch:
   - amd64
 startup: services
 boot: auto
-init: false
 map:
-  - share:rw
+  - type: share
+    read_only: false
 ports:
   3001/tcp: 3001
-ports_description:
-  3001/tcp: Bambu Studio API Port (use this in Bambuddy settings)
-
-healthcheck:
-  enabled: true
-  interval: 30s
-  timeout: 5s
-  retries: 3
+watchdog: http://[HOST]:[PORT:3001]/health

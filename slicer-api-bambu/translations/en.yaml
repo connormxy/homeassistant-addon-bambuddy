@@ -1,0 +1,2 @@
+network:
+  3001/tcp: "Bambu Studio API Port (use this in Bambuddy settings)"

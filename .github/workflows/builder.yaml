@@ -32,7 +32,7 @@ permissions:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    name: Detect changed add-ons
+    name: Detect changed apps
     outputs:
       bambuddy: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_bambuddy) || (github.event_name == 'push' && (steps.filter.outputs.bambuddy == 'true' || steps.filter.outputs.workflow == 'true')) }}
       obico: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_obico) || (github.event_name == 'push' && (steps.filter.outputs.obico == 'true' || steps.filter.outputs.workflow == 'true')) }}
@@ -44,6 +44,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Filter changed paths
         if: github.event_name == 'push'
@@ -117,12 +118,13 @@ jobs:
       matrix: ${{ fromJSON(needs.init.outputs.bambuddy) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep -E '^version: ' bambuddy/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
-          echo "version=$version" >> $GITHUB_OUTPUT
+        with:
+          persist-credentials: false
+      - name: Get app metadata
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: ./bambuddy
       - name: Build image
         uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
@@ -131,10 +133,16 @@ jobs:
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image: ${{ matrix.image }}
           image-tags: |
-            ${{ steps.version.outputs.version }}
+            ${{ fromJSON(steps.info.outputs.version) }}
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
+          labels: |
+            io.hass.type=app
+            io.hass.name=${{ fromJSON(steps.info.outputs.name) }}
+            io.hass.description=${{ fromJSON(steps.info.outputs.description) }}
+            ${{ fromJSON(steps.info.outputs.url) && format('io.hass.url={0}', fromJSON(steps.info.outputs.url)) || '' }}
           push: "true"
-          version: ${{ steps.version.outputs.version }}
+          skip-existing: ${{ github.ref_name == 'main' && fromJSON(steps.info.outputs.version) || '' }}
+          version: ${{ fromJSON(steps.info.outputs.version) }}
           cache-gha-scope: bambuddy-${{ github.ref_name }}
           cache-image-tag: ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
 
@@ -145,12 +153,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep -E '^version: ' bambuddy/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
-          echo "version=$version" >> $GITHUB_OUTPUT
+        with:
+          persist-credentials: false
+      - name: Get app metadata
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: ./bambuddy
       - name: Publish manifest
         uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
@@ -158,8 +167,9 @@ jobs:
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image-name: ${{ github.ref_name == 'dev' && 'bambuddy-dev' || 'bambuddy' }}
           image-tags: |
-            ${{ steps.version.outputs.version }}
+            ${{ fromJSON(steps.info.outputs.version) }}
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
+          skip-existing: ${{ github.ref_name == 'main' && fromJSON(steps.info.outputs.version) || '' }}
 
   # obico-ml-api
   build_obico:
@@ -172,12 +182,13 @@ jobs:
       matrix: ${{ fromJSON(needs.init.outputs.obico) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep -E '^version: ' obico-ml-api/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
-          echo "version=$version" >> $GITHUB_OUTPUT
+        with:
+          persist-credentials: false
+      - name: Get app metadata
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: ./obico-ml-api
       - name: Build image
         uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
@@ -186,10 +197,16 @@ jobs:
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image: ${{ matrix.image }}
           image-tags: |
-            ${{ steps.version.outputs.version }}
+            ${{ fromJSON(steps.info.outputs.version) }}
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
+          labels: |
+            io.hass.type=app
+            io.hass.name=${{ fromJSON(steps.info.outputs.name) }}
+            io.hass.description=${{ fromJSON(steps.info.outputs.description) }}
+            ${{ fromJSON(steps.info.outputs.url) && format('io.hass.url={0}', fromJSON(steps.info.outputs.url)) || '' }}
           push: "true"
-          version: ${{ steps.version.outputs.version }}
+          skip-existing: ${{ github.ref_name == 'main' && fromJSON(steps.info.outputs.version) || '' }}
+          version: ${{ fromJSON(steps.info.outputs.version) }}
           cache-gha: "false"
           cache-gha-scope: obico-ml-api-${{ github.ref_name }}
           cache-image-tag: ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
@@ -201,12 +218,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep -E '^version: ' obico-ml-api/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
-          echo "version=$version" >> $GITHUB_OUTPUT
+        with:
+          persist-credentials: false
+      - name: Get app metadata
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: ./obico-ml-api
       - name: Publish manifest
         uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
@@ -214,8 +232,9 @@ jobs:
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image-name: ${{ github.ref_name == 'dev' && 'obico-ml-api-dev' || 'obico-ml-api' }}
           image-tags: |
-            ${{ steps.version.outputs.version }}
+            ${{ fromJSON(steps.info.outputs.version) }}
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
+          skip-existing: ${{ github.ref_name == 'main' && fromJSON(steps.info.outputs.version) || '' }}
 
   # slicer-api-bambu
   build_slicer_bambu:
@@ -228,12 +247,13 @@ jobs:
       matrix: ${{ fromJSON(needs.init.outputs.slicer_bambu) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep -E '^version: ' slicer-api-bambu/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
-          echo "version=$version" >> $GITHUB_OUTPUT
+        with:
+          persist-credentials: false
+      - name: Get app metadata
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: ./slicer-api-bambu
       - name: Build image
         uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
@@ -242,10 +262,16 @@ jobs:
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image: ${{ matrix.image }}
           image-tags: |
-            ${{ steps.version.outputs.version }}
+            ${{ fromJSON(steps.info.outputs.version) }}
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
+          labels: |
+            io.hass.type=app
+            io.hass.name=${{ fromJSON(steps.info.outputs.name) }}
+            io.hass.description=${{ fromJSON(steps.info.outputs.description) }}
+            ${{ fromJSON(steps.info.outputs.url) && format('io.hass.url={0}', fromJSON(steps.info.outputs.url)) || '' }}
           push: "true"
-          version: ${{ steps.version.outputs.version }}
+          skip-existing: ${{ github.ref_name == 'main' && fromJSON(steps.info.outputs.version) || '' }}
+          version: ${{ fromJSON(steps.info.outputs.version) }}
           cache-gha-scope: slicer-api-bambu-${{ github.ref_name }}
           cache-image-tag: ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
 
@@ -256,12 +282,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep -E '^version: ' slicer-api-bambu/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
-          echo "version=$version" >> $GITHUB_OUTPUT
+        with:
+          persist-credentials: false
+      - name: Get app metadata
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: ./slicer-api-bambu
       - name: Publish manifest
         uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
@@ -269,8 +296,9 @@ jobs:
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image-name: ${{ github.ref_name == 'dev' && 'slicer-api-bambu-dev' || 'slicer-api-bambu' }}
           image-tags: |
-            ${{ steps.version.outputs.version }}
+            ${{ fromJSON(steps.info.outputs.version) }}
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
+          skip-existing: ${{ github.ref_name == 'main' && fromJSON(steps.info.outputs.version) || '' }}
 
   # slicer-api-orca
   build_slicer_orca:
@@ -283,12 +311,13 @@ jobs:
       matrix: ${{ fromJSON(needs.init.outputs.slicer_orca) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep -E '^version: ' slicer-api-orca/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
-          echo "version=$version" >> $GITHUB_OUTPUT
+        with:
+          persist-credentials: false
+      - name: Get app metadata
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: ./slicer-api-orca
       - name: Build image
         uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
@@ -297,10 +326,16 @@ jobs:
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image: ${{ matrix.image }}
           image-tags: |
-            ${{ steps.version.outputs.version }}
+            ${{ fromJSON(steps.info.outputs.version) }}
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
+          labels: |
+            io.hass.type=app
+            io.hass.name=${{ fromJSON(steps.info.outputs.name) }}
+            io.hass.description=${{ fromJSON(steps.info.outputs.description) }}
+            ${{ fromJSON(steps.info.outputs.url) && format('io.hass.url={0}', fromJSON(steps.info.outputs.url)) || '' }}
           push: "true"
-          version: ${{ steps.version.outputs.version }}
+          skip-existing: ${{ github.ref_name == 'main' && fromJSON(steps.info.outputs.version) || '' }}
+          version: ${{ fromJSON(steps.info.outputs.version) }}
           cache-gha-scope: slicer-api-orca-${{ github.ref_name }}
           cache-image-tag: ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
 
@@ -311,12 +346,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep -E '^version: ' slicer-api-orca/config.yaml | awk '{print $2}' | tr -d '"'\''\r')
-          echo "version=$version" >> $GITHUB_OUTPUT
+        with:
+          persist-credentials: false
+      - name: Get app metadata
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: ./slicer-api-orca
       - name: Publish manifest
         uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
@@ -324,5 +360,6 @@ jobs:
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image-name: ${{ github.ref_name == 'dev' && 'slicer-api-orca-dev' || 'slicer-api-orca' }}
           image-tags: |
-            ${{ steps.version.outputs.version }}
+            ${{ fromJSON(steps.info.outputs.version) }}
             ${{ github.ref_name == 'dev' && 'dev' || 'latest' }}
+          skip-existing: ${{ github.ref_name == 'main' && fromJSON(steps.info.outputs.version) || '' }}

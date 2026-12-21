@@ -1,3 +1,4 @@
+# https://contributors.home-assistant.io/apps/reference/configuration/
 name: "Bambuddy Obico ML API (DEV)"
 version: "2026.12.5-dev0"
 slug: bambuddy_obico_ml_dev
@@ -10,16 +11,9 @@ arch:
   - amd64
 startup: services
 boot: auto
-init: false
 ports:
   3333/tcp: 3333
-ports_description:
-  3333/tcp: Obico ML API Port (use this in Bambuddy settings)
-healthcheck:
-  enabled: true
-  interval: 30s
-  timeout: 10s
-  retries: 3
+watchdog: http://[HOST]:[PORT:3333]/hc/
 options:
   draw_bounding_boxes: true
 schema:

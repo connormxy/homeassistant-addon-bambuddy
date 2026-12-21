@@ -1,0 +1,2 @@
+network:
+  3003/tcp: "OrcaSlicer API Port (use this in Bambuddy settings)"

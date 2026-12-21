@@ -87,8 +87,8 @@ Bambuddy is accessed directly via its web UI at `http://<your-ha-ip>:8000` — i
    ```text
    https://github.com/connormxy/homeassistant-addon-bambuddy#dev
    ```
-2. Install the [**Bambuddy** app](https://my.home-assistant.io/redirect/supervisor_addon/?addon=628c28a8_bambuddy) from the [App Store](https://my.home-assistant.io/redirect/supervisor_store/).
-3. *(Optional)* Install [**Slicer API (OrcaSlicer)**](https://my.home-assistant.io/redirect/supervisor_addon/?addon=628c28a8_bambuddy_orca_slicer_api) and/or [**Slicer API (Bambu Studio)**](https://my.home-assistant.io/redirect/supervisor_addon/?addon=628c28a8_bambuddy_bambu_studio_api) for automatic slicing, and [**Obico ML API**](https://my.home-assistant.io/redirect/supervisor_addon/?addon=628c28a8_bambuddy_obico_ml) for local AI failure detection.
+2. Install the [**Bambuddy** app](https://my.home-assistant.io/redirect/supervisor_app/?app=628c28a8_bambuddy) from the [App Store](https://my.home-assistant.io/redirect/supervisor_store/).
+3. *(Optional)* Install [**Slicer API (OrcaSlicer)**](https://my.home-assistant.io/redirect/supervisor_app/?app=628c28a8_bambuddy_orca_slicer_api) and/or [**Slicer API (Bambu Studio)**](https://my.home-assistant.io/redirect/supervisor_app/?app=628c28a8_bambuddy_bambu_studio_api) for automatic slicing, and [**Obico ML API**](https://my.home-assistant.io/redirect/supervisor_app/?app=628c28a8_bambuddy_obico_ml) for local AI failure detection.
 4. Start the apps — Home Assistant API, MQTT, and local sidecar URLs are wired automatically.
 
 ## Configuration & Documentation

@@ -16,7 +16,7 @@ configuration:
     description: "Optional key to encrypt MFA credentials."
   database_url:
     name: "External Database URL"
-    description: "Optional PostgreSQL URL to replace local SQLite in /share/bambuddy/ and connect to an external server."
+    description: "Optional PostgreSQL URL to replace local SQLite in /addon_configs/<slug>/data/ and connect to an external server."
   virtual_printer_pasv_address:
     name: "Virtual Printer Passive IP"
     description: "Optional FTP passive IP for complex NAT setups. Leave empty to auto-detect."

@@ -1,4 +1,4 @@
-# https://developers.home-assistant.io/docs/add-ons/configuration#add-on-config
+# https://contributors.home-assistant.io/apps/reference/configuration/
 name: "Bambuddy (DEV)"
 version: "1.4.0-dev0"
 slug: bambuddy-dev
@@ -10,7 +10,6 @@ arch:
   - aarch64
   - amd64
 init: false
-hassio_role: homeassistant
 privileged:
   - NET_RAW
 homeassistant_api: true
@@ -34,8 +33,10 @@ schema:
   bambuddy_external_roots: str?
   port: port?
 map:
-  - addon_config:rw
-  - share:rw
+  - type: app_config
+    read_only: false
+  - type: share
+    read_only: false
 services:
   - mqtt:want
 host_network: true
