@@ -32,11 +32,10 @@
       "pinDigests": false
     },
     {
-      "description": "Keep slicer-api-orca runtime on Ubuntu 24.04 LTS to match official Ubuntu2404 OrcaSlicer AppImages",
+      "description": "Pin slicer-api-orca runtime to Ubuntu 24.04 LTS to match official Ubuntu2404 OrcaSlicer AppImages (blocks 24.10 and 26.04)",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ubuntu", "docker.io/library/ubuntu"],
-      "matchUpdateTypes": ["major"],
-      "enabled": false
+      "allowedVersions": "/^24\\.04$/"
     },
     {
       "description": "Keep slicer-api-orca builder on Node 22 LTS to match NodeSource 22.x runtime",

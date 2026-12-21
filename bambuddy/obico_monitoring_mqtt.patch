@@ -1,8 +1,7 @@
 diff --git a/backend/app/services/mqtt_ha_discovery.py b/backend/app/services/mqtt_ha_discovery.py
-index 8e1f28e..d490e79 100644
 --- a/backend/app/services/mqtt_ha_discovery.py
 +++ b/backend/app/services/mqtt_ha_discovery.py
-@@ -340,6 +340,27 @@ def build_printer_config(
+@@ -340,6 +340,27 @@
                  "value_json.awaiting_plate_clear",
                  icon="mdi:tray-alert",
              ),
@@ -30,32 +29,25 @@ index 8e1f28e..d490e79 100644
          ]
      )
  
+
 diff --git a/backend/app/services/mqtt_relay.py b/backend/app/services/mqtt_relay.py
-index eb34883..8291975 100644
 --- a/backend/app/services/mqtt_relay.py
 +++ b/backend/app/services/mqtt_relay.py
-@@ -678,6 +678,20 @@ class MQTTRelayService:
+@@ -678,6 +678,13 @@
  
          snapshot = printer_state_to_dict(state, printer_id, printer_model)
  
-+        # Fetch Obico monitoring and failure status
++        # Fetch Obico monitoring and failure status (anti-strobe pause latch)
 +        from backend.app.services.obico_detection import obico_detection_service
 +
-+        is_active = obico_detection_service.is_monitoring(printer_id)
-+        has_failed = obico_detection_service._action_fired.get(printer_id, False)
-+        if state.state == "PAUSE":
-+            # Preserve failure status from our latch while paused (anti-strobe).
-+            if obico_detection_service._failure_latched.get(printer_id, False):
-+                has_failed = True
-+        elif state.state != "RUNNING":
-+            obico_detection_service._failure_latched.pop(printer_id, None)
-+
-+        is_monitoring = is_active or has_failed
++        is_active, has_failed, is_monitoring = obico_detection_service.get_mqtt_status(
++            printer_id, state.state
++        )
 +
          # Build status payload from PrinterState
          payload = {
              "printer_id": printer_id,
-@@ -687,6 +701,9 @@ class MQTTRelayService:
+@@ -687,6 +694,9 @@
              "model": printer_model,
              "firmware_version": snapshot["firmware_version"],
              "timestamp": datetime.now(timezone.utc).isoformat(),

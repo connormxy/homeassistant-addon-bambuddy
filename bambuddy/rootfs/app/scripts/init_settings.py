@@ -28,6 +28,11 @@ def upsert_setting(cursor, key, value):
         cursor.execute("INSERT INTO settings (key, value, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (key, str(value)))
 
 def main():
+    db_url = (os.environ.get("DATABASE_URL") or "").strip().lower()
+    if db_url and not db_url.startswith("sqlite"):
+        logger.info("External non-SQLite DATABASE_URL configured; skipping local SQLite settings synchronization")
+        return
+
     if not os.path.exists(DB_PATH):
         logger.info("Database not found, skipping settings initialization")
         return

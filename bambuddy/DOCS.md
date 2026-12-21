@@ -6,7 +6,7 @@ This add-on provides configuration options to customize your Bambuddy installati
 
 ### General & Debugging
 * **`debug`** (default `false`): Enables verbose debug logging inside Bambuddy.
-* **`port`** (optional, default `8000`): Overrides the TCP port Bambuddy listens on for its Web UI and API (`http://<your-ha-ip>:<port>`). Leave blank to use the default port `8000`.
+* **`port`** (optional, default `8000`): Overrides the TCP port Bambuddy listens on for its Web UI and API (`http://<your-ha-ip>:<port>`). Leave blank to use the default port `8000`. *(Note: because this add-on uses `host_network: true`, Home Assistant's **Open Web UI** link and **Watchdog** always probe `:8000`. If you set a custom `port`, disable Watchdog and open `http://<your-ha-ip>:<port>` directly.)*
 
 ### Auto-Slicing Configuration
 To use automated print queuing and local headless slicing, install one or both companion Slicer API add-ons from this repository:
@@ -42,6 +42,7 @@ To browse additional shared folders on your Home Assistant host (such as a mount
 Bambuddy connects directly to your printers and can relay events and Home Assistant MQTT Auto-Discovery entities to your MQTT broker:
 * **Automatic setup**: If the official Mosquitto add-on is installed, broker host, port, TLS setting, and credentials are auto-discovered from the Home Assistant Supervisor on startup.
 * **Custom broker overrides**: Manual MQTT fields are intentionally omitted from the HAOS add-on config tab to prevent split-brain conflicts. Configure custom brokers directly inside the **Bambuddy Web UI** (`Settings` > `Integrations` > `MQTT`); UI edits persist across restarts and take precedence over auto-discovery.
+* **Home Assistant Notifications**: Both legacy Mobile App device actions (`notify.mobile_app_<device>`) and modern Home Assistant `notify.*` entities (such as `notify.my_phone` or Notify Entity groups, automatically routed via `notify.send_message`) work out of the box. *(Note: Home Assistant's `notify.send_message` entity action currently accepts only `title` and `message`; use a legacy `notify.mobile_app_<device>` action if you want rich push photo attachments such as Obico failure snapshots.)*
 * **Built-in MCP Server (`v1.4.0+`)**: Bambuddy exposes its Model Context Protocol endpoint at `http://<your-ha-ip>:8000/mcp` (using your configured `port`).
 
 ### Network Ports (Host Network Mode)
@@ -56,7 +57,7 @@ Because Virtual Printer emulation, SSDP discovery, and camera streaming require 
 ### Persistent Data & Storage Layout
 Bambuddy separates sensitive database state from user-facing print files using Home Assistant's `/addon_configs` and `/share` mounts:
 
-* **`/addon_configs/<slug>/data/bambuddy.db`**: Persistent SQLite database (print history, settings, presets, and statistics). On the stable channel `<slug>` is `628c28a8_bambuddy` (and `628c28a8_bambuddy-dev` on the Dev channel).
+* **`/addon_configs/<slug>/data/bambuddy.db`**: Persistent SQLite database (print history, settings, presets, and statistics). On the stable channel `<slug>` is `628c28a8_bambuddy` (and `46c1ab15_bambuddy-dev` on the Dev channel).
 * **`/addon_configs/<slug>/logs/`**: Application diagnostic logs.
 * **`/share/bambuddy/archive/`**: Print archives, `.3mf` files, thumbnails, and timelapses.
 * **`/share/bambuddy/virtual_printer/`**: Files received via the Virtual Printer.

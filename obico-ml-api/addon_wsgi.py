@@ -20,6 +20,8 @@ from lib.detection_model import detect
 
 app = server.app
 application = app
+# Cap request body size (16 MiB) against unbounded LAN POST /detect/ payloads
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
 
 _log_level_name = os.environ.get("LOG_LEVEL", "info").strip().upper()
 _log_level = getattr(logging, _log_level_name, logging.INFO)
