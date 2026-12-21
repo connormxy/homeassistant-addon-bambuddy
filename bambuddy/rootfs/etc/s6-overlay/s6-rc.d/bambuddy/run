@@ -3,18 +3,40 @@
 # Bambuddy add-on entry point
 # ==============================================================================
 
+export VIRTUAL_ENV="/opt/venv"
+export PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
 declare debug
 debug=$(bashio::config 'debug')
 
 SLUG=$(bashio::addon.slug || echo "bambuddy")
-if [[ "${SLUG}" == *"dev"* ]]; then
+if [[ "${SLUG}" == *"local"* ]]; then
+    SHARE_DIR="/share/bambuddy-local"
+elif [[ "${SLUG}" == *"dev"* ]]; then
     SHARE_DIR="/share/bambuddy-dev"
-    if [ ! -d "${SHARE_DIR}" ] && [ -d "/share/bambuddy" ] && [ -d "/config/data" ]; then
-        bashio::log.info "Dev environment update detected. Copying existing data from /share/bambuddy to ${SHARE_DIR}..."
-        cp -r /share/bambuddy "${SHARE_DIR}"
-    fi
 else
     SHARE_DIR="/share/bambuddy"
+fi
+
+SHOULD_SEED="false"
+if [ "${SHARE_DIR}" = "/share/bambuddy-local" ]; then
+    if [ ! -d "${SHARE_DIR}/archive" ] && [ -d "/share/bambuddy/archive" ]; then
+        SHOULD_SEED="true"
+    fi
+elif [ "${SHARE_DIR}" = "/share/bambuddy-dev" ]; then
+    if [ -f "/config/data/bambuddy.db" ] && [ ! -d "${SHARE_DIR}/archive" ] && [ -d "/share/bambuddy/archive" ]; then
+        SHOULD_SEED="true"
+    fi
+fi
+
+if [ "${SHOULD_SEED}" = "true" ]; then
+    bashio::log.info "Isolated environment (${SLUG}) seeding Bambuddy data from /share/bambuddy to ${SHARE_DIR}..."
+    mkdir -p "${SHARE_DIR}"
+    for subdir in archive virtual_printer backups firmware; do
+        if [ -d "/share/bambuddy/${subdir}" ] && [ ! -e "${SHARE_DIR}/${subdir}" ]; then
+            cp -a "/share/bambuddy/${subdir}" "${SHARE_DIR}/${subdir}"
+        fi
+    done
 fi
 bashio::log.info "Using share directory: ${SHARE_DIR}"
 
@@ -23,46 +45,46 @@ bashio::log.info 'Setting up data directories'
 mkdir -p /config/data
 mkdir -p /config/logs
 
-mkdir -p ${SHARE_DIR}/archive
-mkdir -p ${SHARE_DIR}/virtual_printer
-mkdir -p ${SHARE_DIR}/backups
-mkdir -p ${SHARE_DIR}/firmware
+mkdir -p "${SHARE_DIR}/archive"
+mkdir -p "${SHARE_DIR}/virtual_printer"
+mkdir -p "${SHARE_DIR}/backups"
+mkdir -p "${SHARE_DIR}/firmware"
 
-if [ -d ${SHARE_DIR}/data ]; then
+if [ -d "${SHARE_DIR}/data" ]; then
   bashio::log.info "Migrating data from old ${SHARE_DIR}/data structure..."
-  
-  if ls ${SHARE_DIR}/data/bambuddy.db* 1> /dev/null 2>&1; then
-    mv ${SHARE_DIR}/data/bambuddy.db* /config/data/ 2>/dev/null || true
+
+  if ls "${SHARE_DIR}"/data/bambuddy.db* 1> /dev/null 2>&1; then
+    mv "${SHARE_DIR}"/data/bambuddy.db* /config/data/ 2>/dev/null || true
   fi
-  
-  if [ -d ${SHARE_DIR}/data/archive ]; then
-    cp -r ${SHARE_DIR}/data/archive/* ${SHARE_DIR}/archive/ 2>/dev/null || true
+
+  if [ -d "${SHARE_DIR}/data/archive" ]; then
+    cp -r "${SHARE_DIR}"/data/archive/* "${SHARE_DIR}/archive/" 2>/dev/null || true
   fi
-  
-  if [ -d ${SHARE_DIR}/data/virtual_printer ]; then
-    cp -r ${SHARE_DIR}/data/virtual_printer/* ${SHARE_DIR}/virtual_printer/ 2>/dev/null || true
+
+  if [ -d "${SHARE_DIR}/data/virtual_printer" ]; then
+    cp -r "${SHARE_DIR}"/data/virtual_printer/* "${SHARE_DIR}/virtual_printer/" 2>/dev/null || true
   fi
-  
-  if [ -d ${SHARE_DIR}/data/backups ]; then
-    cp -r ${SHARE_DIR}/data/backups/* ${SHARE_DIR}/backups/ 2>/dev/null || true
+
+  if [ -d "${SHARE_DIR}/data/backups" ]; then
+    cp -r "${SHARE_DIR}"/data/backups/* "${SHARE_DIR}/backups/" 2>/dev/null || true
   fi
-  
-  if [ -d ${SHARE_DIR}/data/firmware ]; then
-    cp -r ${SHARE_DIR}/data/firmware/* ${SHARE_DIR}/firmware/ 2>/dev/null || true
+
+  if [ -d "${SHARE_DIR}/data/firmware" ]; then
+    cp -r "${SHARE_DIR}"/data/firmware/* "${SHARE_DIR}/firmware/" 2>/dev/null || true
   fi
-  
-  mv ${SHARE_DIR}/data/* /config/data/ 2>/dev/null || true
-  
-  if [ -d ${SHARE_DIR}/logs ]; then
-    mv ${SHARE_DIR}/logs/* /config/logs/ 2>/dev/null || true
-    rm -rf ${SHARE_DIR}/logs
+
+  mv "${SHARE_DIR}"/data/* /config/data/ 2>/dev/null || true
+
+  if [ -d "${SHARE_DIR}/logs" ]; then
+    mv "${SHARE_DIR}"/logs/* /config/logs/ 2>/dev/null || true
+    rm -rf "${SHARE_DIR}/logs"
   fi
   if [ -f /config/data/bambuddy.db ]; then
     bashio::log.info "Migration successful. Cleaning up old data directory..."
-    rm -rf ${SHARE_DIR}/data
+    rm -rf "${SHARE_DIR}/data"
   else
     bashio::log.warning "Migration may have been incomplete. Renaming old data directory to data.bak for safety."
-    mv ${SHARE_DIR}/data ${SHARE_DIR}/data.bak 2>/dev/null || true
+    mv "${SHARE_DIR}/data" "${SHARE_DIR}/data.bak" 2>/dev/null || true
   fi
 fi
 
@@ -71,10 +93,10 @@ rm -rf /config/data/virtual_printer
 rm -rf /config/data/backups
 rm -rf /config/data/firmware
 
-ln -s ${SHARE_DIR}/archive /config/data/archive
-ln -s ${SHARE_DIR}/virtual_printer /config/data/virtual_printer
-ln -s ${SHARE_DIR}/backups /config/data/backups
-ln -s ${SHARE_DIR}/firmware /config/data/firmware
+ln -s "${SHARE_DIR}/archive" /config/data/archive
+ln -s "${SHARE_DIR}/virtual_printer" /config/data/virtual_printer
+ln -s "${SHARE_DIR}/backups" /config/data/backups
+ln -s "${SHARE_DIR}/firmware" /config/data/firmware
 
 rm -rf /app/data
 rm -rf /app/logs
@@ -95,24 +117,22 @@ else
   export PREFERRED_SLICER="bambu_studio"
 fi
 
-if [ "${PREFERRED_SLICER}" = "orcaslicer" ]; then
-  if bashio::config.has_value 'orcaslicer_api_url'; then
-    url=$(bashio::config 'orcaslicer_api_url')
-    if [[ ! "$url" =~ ^https?:// ]]; then
-      url="http://$url"
-    fi
-    export SLICER_API_URL="$url"
-    bashio::log.info "OrcaSlicer API URL mapped to SLICER_API_URL: ${SLICER_API_URL}"
+if bashio::config.has_value 'orcaslicer_api_url'; then
+  url=$(bashio::config 'orcaslicer_api_url')
+  if [[ ! "$url" =~ ^https?:// ]]; then
+    url="http://$url"
   fi
-else
-  if bashio::config.has_value 'bambu_studio_api_url'; then
-    url=$(bashio::config 'bambu_studio_api_url')
-    if [[ ! "$url" =~ ^https?:// ]]; then
-      url="http://$url"
-    fi
-    export SLICER_API_URL="$url"
-    bashio::log.info "Bambu Studio API URL mapped to SLICER_API_URL: ${SLICER_API_URL}"
+  export SLICER_API_URL="$url"
+  bashio::log.info "OrcaSlicer API URL mapped to SLICER_API_URL: ${SLICER_API_URL}"
+fi
+
+if bashio::config.has_value 'bambu_studio_api_url'; then
+  url=$(bashio::config 'bambu_studio_api_url')
+  if [[ ! "$url" =~ ^https?:// ]]; then
+    url="http://$url"
   fi
+  export BAMBU_STUDIO_API_URL="$url"
+  bashio::log.info "Bambu Studio API URL mapped to BAMBU_STUDIO_API_URL: ${BAMBU_STUDIO_API_URL}"
 fi
 
 if bashio::config.has_value 'mfa_encryption_key'; then
@@ -149,6 +169,25 @@ if bashio::config.has_value 'virtual_printer_pasv_address'; then
   bashio::log.info "Virtual Printer Passive Address set to: ${VIRTUAL_PRINTER_PASV_ADDRESS}"
 fi
 
+if bashio::config.has_value 'virtual_printer_advertise_address'; then
+  export VIRTUAL_PRINTER_ADVERTISE_ADDRESS=$(bashio::config 'virtual_printer_advertise_address')
+  bashio::log.info "Virtual Printer Advertise Address set to: ${VIRTUAL_PRINTER_ADVERTISE_ADDRESS}"
+fi
+
+if bashio::config.true 'use_system_trust_store'; then
+  export USE_SYSTEM_TRUST_STORE="true"
+  bashio::log.info "System trust store enabled (USE_SYSTEM_TRUST_STORE=true)"
+  if command -v update-ca-certificates >/dev/null 2>&1; then
+    if ls -1 /usr/local/share/ca-certificates/*.crt >/dev/null 2>&1; then
+      update-ca-certificates --fresh || bashio::log.warning "update-ca-certificates failed"
+    fi
+  fi
+  export SSL_CERT_DIR="/etc/ssl/certs"
+  if [ -f "/etc/ssl/certs/ca-certificates.crt" ]; then
+    export SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt"
+  fi
+fi
+
 if bashio::config.has_value 'obico_ml_url'; then
   url=$(bashio::config 'obico_ml_url')
   if [[ ! "$url" =~ ^https?:// ]]; then
@@ -169,5 +208,12 @@ python3 /app/scripts/init_settings.py
 export HA_URL="http://supervisor/core"
 export HA_TOKEN="${SUPERVISOR_TOKEN}"
 
-bashio::log.info 'Start Bambuddy ...'
-exec uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --loop asyncio
+BAMBUDDY_PORT="8000"
+if bashio::config.has_value 'port'; then
+  BAMBUDDY_PORT=$(bashio::config 'port')
+  bashio::log.info "Using custom listen port: ${BAMBUDDY_PORT}"
+fi
+export PORT="${BAMBUDDY_PORT}"
+
+bashio::log.info "Start Bambuddy on port ${BAMBUDDY_PORT} ..."
+exec uvicorn backend.app.main:app --host 0.0.0.0 --port "${BAMBUDDY_PORT}" --loop asyncio --timeout-graceful-shutdown 5

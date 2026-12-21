@@ -1,0 +1,224 @@
+diff --git a/backend/app/api/routes/archives.py b/backend/app/api/routes/archives.py
+index b41e017..873c807 100644
+--- a/backend/app/api/routes/archives.py
++++ b/backend/app/api/routes/archives.py
+@@ -3,6 +3,7 @@ import functools
+ import io
+ import json
+ import logging
++import os
+ import re as _re
+ import zipfile
+ from collections import defaultdict
+@@ -85,6 +86,7 @@ from backend.app.utils.mixed_filaments import (
+     mixed_slot_ids,
+     plate_mixed_filaments,
+ )
++from backend.app.utils.safe_path import PathTraversalError, assert_under, safe_join_under
+ from backend.app.utils.threemf_tools import (
+     default_plate_gcode_name,
+     expand_to_project_slots,
+@@ -2399,9 +2401,11 @@ async def get_run_timelapse(
+     if not run.timelapse_path:
+         raise HTTPException(404, "Timelapse not found")
+ 
+-    base = settings.base_dir.resolve()
+-    timelapse_path = (settings.base_dir / run.timelapse_path).resolve()
+-    if not timelapse_path.is_relative_to(base) or not timelapse_path.is_file():
++    try:
++        timelapse_path = safe_join_under(settings.base_dir, run.timelapse_path, http=False)
++    except PathTraversalError:
++        raise HTTPException(404, "Timelapse file not found")
++    if not timelapse_path.is_file():
+         raise HTTPException(404, "Timelapse file not found")
+ 
+     mtime = int(timelapse_path.stat().st_mtime)
+@@ -6038,7 +6042,9 @@ def _resolve_source_3mf_path(archive: PrintArchive, source_filename: str) -> Pat
+     # ``source_path.relative_to(settings.base_dir)`` raise because the
+     # left side is canonical and the right is the symlink path.
+     try:
+-        source_dir.resolve().relative_to(settings.base_dir.resolve())
++        if not Path(os.path.normpath(source_dir)).is_relative_to(Path(os.path.normpath(settings.base_dir))):
++            raise ValueError("Path escapes base directory")
++        assert_under(settings.base_dir, source_dir, http=False)
+     except ValueError as exc:
+         raise HTTPException(
+             500,
+diff --git a/backend/app/api/routes/library.py b/backend/app/api/routes/library.py
+index 78f44a1..eb84e15 100644
+--- a/backend/app/api/routes/library.py
++++ b/backend/app/api/routes/library.py
+@@ -361,11 +361,28 @@ def to_absolute_path(relative_path: str | None) -> Path | None:
+     if path.is_absolute():
+         return path.resolve()
+     base = Path(app_settings.base_dir).resolve()
++    lexical = Path(os.path.normpath(base / relative_path))
++    if not lexical.is_relative_to(base):
++        raise ValueError(f"Path escapes base directory: {relative_path!r}")
+     resolved = (base / relative_path).resolve()
+-    # Guard against path traversal — resolved path must stay inside base_dir.
++    # Guard against path traversal — resolved path must stay inside base_dir
++    # or one of its operator-symlinked managed data subdirectories (e.g. archive
++    # symlinked to /share/bambuddy/archive in Home Assistant add-on layouts).
+     # Use is_relative_to() to avoid the /data/app vs /data/app_evil prefix confusion
+     # that a plain startswith(str(base)) check would miss.
+-    if not resolved.is_relative_to(base):
++    allowed_roots = [base]
++    for subdir in ("archive", "virtual_printer", "backups", "firmware"):
++        sub = base / subdir
++        if sub.is_symlink():
++            target = sub.resolve()
++            if target not in allowed_roots:
++                allowed_roots.append(target)
++    archive_dir = getattr(app_settings, "archive_dir", None)
++    if isinstance(archive_dir, (str, os.PathLike)):
++        archive_resolved = Path(archive_dir).resolve()
++        if archive_resolved not in allowed_roots:
++            allowed_roots.append(archive_resolved)
++    if not any(resolved.is_relative_to(root) for root in allowed_roots):
+         raise ValueError(f"Path escapes base directory: {relative_path!r}")
+     return resolved
+ 
+diff --git a/backend/app/services/archive.py b/backend/app/services/archive.py
+index 2cea98a..2ef1fe3 100644
+--- a/backend/app/services/archive.py
++++ b/backend/app/services/archive.py
+@@ -27,7 +27,7 @@ from backend.app.utils.archive_paths import archive_dir as resolve_archive_dir
+ from backend.app.utils.ffmpeg_output import NO_FFMPEG_OUTPUT, summarize_ffmpeg_stderr
+ from backend.app.utils.filename import clean_display_name
+ from backend.app.utils.local_time import local_date_end, local_date_start
+-from backend.app.utils.safe_path import PathTraversalError, assert_under, safe_join_under
++from backend.app.utils.safe_path import PathTraversalError, assert_under, relative_to_base, safe_join_under
+ from backend.app.utils.threemf_tools import bed_temperature_from_config, used_filament_indexes
+ 
+ logger = logging.getLogger(__name__)
+@@ -2154,7 +2154,7 @@ class ArchiveService:
+         timelapse_file = await asyncio.to_thread(_free_timelapse_name, timelapse_file, current, settings.base_dir)
+         await asyncio.to_thread(timelapse_file.write_bytes, timelapse_data)
+ 
+-        relpath = str(timelapse_file.relative_to(settings.base_dir))
++        relpath = relative_to_base(timelapse_file, settings.base_dir, settings.archive_dir)
+         if run is not None:
+             run.timelapse_path = relpath
+         # A plate keeps its latest print's video: earlier prints of it that
+@@ -2311,7 +2311,7 @@ async def _convert_held_timelapse(archive_id: int, source_path: Path) -> None:
+ 
+             result = await db.execute(select(PrintArchive).where(PrintArchive.id == archive_id))
+             archive = result.scalar_one_or_none()
+-            source_rel = str(source_path.relative_to(settings.base_dir))
++            source_rel = relative_to_base(source_path, settings.base_dir, settings.archive_dir)
+             runs = await runs_with_timelapse(db, archive_id, source_rel) if archive is not None else []
+             # Only if the archive or one of its runs still shows this video:
+             # one deleted while it converted, or replaced by a reprint's, must
+@@ -2322,7 +2322,7 @@ async def _convert_held_timelapse(archive_id: int, source_path: Path) -> None:
+                 )
+                 mp4_path.unlink(missing_ok=True)
+                 return
+-            mp4_rel = str(mp4_path.relative_to(settings.base_dir))
++            mp4_rel = relative_to_base(mp4_path, settings.base_dir, settings.archive_dir)
+             if archive.timelapse_path == source_rel:
+                 archive.timelapse_path = mp4_rel
+             for run in runs:
+diff --git a/backend/app/utils/safe_path.py b/backend/app/utils/safe_path.py
+index 5afd83c..f3f4610 100644
+--- a/backend/app/utils/safe_path.py
++++ b/backend/app/utils/safe_path.py
+@@ -17,10 +17,69 @@ carry a ``# SEC-PATH-OK: <reason>`` marker so the CI backstop knows.
+ 
+ from __future__ import annotations
+ 
++import os
+ from pathlib import Path
+ 
+ from fastapi import HTTPException
+ 
++_MANAGED_SYMLINK_SUBDIRS = ("archive", "virtual_printer", "backups", "firmware")
++
++
++def allowed_roots_for(parent: Path) -> list[Path]:
++    """Return resolved containment roots for *parent*.
++
++    When *parent* resolves to Bambuddy's configured ``base_dir`` (for example
++    ``/app/data -> /config/data``), include the resolved targets of
++    operator-symlinked managed data subdirectories (``archive``,
++    ``virtual_printer``, ``backups``, ``firmware``) so Home Assistant add-on
++    layouts that symlink them to ``/share/bambuddy*`` pass containment checks
++    without relaxing arbitrary path traversal protection.
++    """
++    parent_resolved = parent.resolve()
++    roots = [parent_resolved]
++    try:
++        from backend.app.core.config import settings as app_settings
++
++        base_dir = getattr(app_settings, "base_dir", None)
++        if isinstance(base_dir, (str, os.PathLike)) and parent_resolved == Path(base_dir).resolve():
++            for subdir in _MANAGED_SYMLINK_SUBDIRS:
++                sub = parent_resolved / subdir
++                if sub.is_symlink():
++                    target = sub.resolve()
++                    if target not in roots:
++                        roots.append(target)
++            archive_dir = getattr(app_settings, "archive_dir", None)
++            if isinstance(archive_dir, (str, os.PathLike)):
++                archive_resolved = Path(archive_dir).resolve()
++                if archive_resolved not in roots:
++                    roots.append(archive_resolved)
++    except Exception:
++        pass
++    return roots
++
++
++def relative_to_base(path: Path, base_dir: Path, archive_dir: Path | None = None) -> str:
++    """Return *path* relative to *base_dir*, mapping symlinked managed subdirs back."""
++    try:
++        return str(path.relative_to(base_dir))
++    except ValueError:
++        pass
++    resolved = path.resolve()
++    base_resolved = base_dir.resolve()
++    if _is_relative_to(resolved, base_resolved):
++        return str(resolved.relative_to(base_resolved))
++    for subdir in _MANAGED_SYMLINK_SUBDIRS:
++        sub = base_resolved / subdir
++        if sub.is_symlink():
++            target = sub.resolve()
++            if _is_relative_to(resolved, target):
++                return str(Path(subdir) / resolved.relative_to(target))
++    if isinstance(archive_dir, (str, os.PathLike)):
++        archive_resolved = Path(archive_dir).resolve()
++        if _is_relative_to(resolved, archive_resolved):
++            return str(Path("archive") / resolved.relative_to(archive_resolved))
++    return str(path.relative_to(base_dir))
++
+ 
+ class PathTraversalError(ValueError):
+     """Raised when a join attempt would escape the trusted parent.
+@@ -70,11 +129,16 @@ def safe_join_under(parent: Path, *parts: str, http: bool = True) -> Path:
+ 
+     parent_resolved = parent.resolve()
+     candidate = parent
++    lexical_candidate = parent_resolved
+     for part in parts:
+         candidate = candidate / part
++        lexical_candidate = lexical_candidate / part
++    lexical_norm = Path(os.path.normpath(lexical_candidate))
++    if not _is_relative_to(lexical_norm, parent_resolved):
++        _fail("Path escapes the parent directory", http)
+     candidate_resolved = candidate.resolve()
+ 
+-    if not _is_relative_to(candidate_resolved, parent_resolved):
++    if not any(_is_relative_to(candidate_resolved, root) for root in allowed_roots_for(parent)):
+         _fail("Path escapes the parent directory", http)
+ 
+     return candidate_resolved
+@@ -88,9 +152,8 @@ def assert_under(parent: Path, candidate: Path, *, http: bool = True) -> Path:
+     deleting. Equivalent to ``safe_join_under`` minus the per-part input
+     validation.
+     """
+-    parent_resolved = parent.resolve()
+     candidate_resolved = candidate.resolve()
+-    if not _is_relative_to(candidate_resolved, parent_resolved):
++    if not any(_is_relative_to(candidate_resolved, root) for root in allowed_roots_for(parent)):
+         _fail("Path escapes the parent directory", http)
+     return candidate_resolved
+ 

@@ -1,6 +1,6 @@
 # https://developers.home-assistant.io/docs/add-ons/configuration#add-on-config
 name: "Bambuddy (DEV)"
-version: "1.2.5.6-1"
+version: "1.4.0-dev0"
 slug: bambuddy-dev
 image: "ghcr.io/connormxy/bambuddy-dev"
 stage: experimental
@@ -28,8 +28,11 @@ schema:
   mfa_encryption_key: password?
   database_url: password?
   virtual_printer_pasv_address: str?
+  virtual_printer_advertise_address: str?
+  use_system_trust_store: bool?
   obico_ml_url: str?
   bambuddy_external_roots: str?
+  port: port?
 map:
   - addon_config:rw
   - share:rw

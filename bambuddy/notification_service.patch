@@ -1,16 +1,16 @@
-﻿diff --git a/backend/app/services/notification_service.py b/backend/app/services/notification_service.py
-index e4b64a4b..06aaaa59 100644
+diff --git a/backend/app/services/notification_service.py b/backend/app/services/notification_service.py
+index 9933300..50985ea 100644
 --- a/backend/app/services/notification_service.py
 +++ b/backend/app/services/notification_service.py
-@@ -740,6 +740,11 @@ class NotificationService:
-             "title": title,
-             "message": message,
-         }
-+        if service and service.startswith("notify."):
+@@ -1442,6 +1442,11 @@ class NotificationService:
+         if data_payload and not action_mode:
+             payload["data"] = data_payload
+ 
++        if not action_mode and service and service.startswith("notify.") and service != "notify.send_message":
 +            payload["entity_id"] = service
 +            endpoint = "api/services/notify/send_message"
 +            url = f"{ha_url.rstrip('/')}/{endpoint}"
 +
- 
          client = await self._get_client()
          response = await client.post(url, json=payload, headers=headers)
+ 

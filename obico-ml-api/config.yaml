@@ -1,5 +1,5 @@
 name: "Bambuddy Obico ML API (DEV)"
-version: "1.4.2.6-1"
+version: "2026.12.5-dev0"
 slug: bambuddy_obico_ml_dev
 image: "ghcr.io/connormxy/obico-ml-api-dev"
 stage: experimental
@@ -24,3 +24,7 @@ options:
   draw_bounding_boxes: true
 schema:
   draw_bounding_boxes: bool
+  ml_api_token: password?
+  detection_threshold: float(0.01,0.99)?
+  workers: int(1,4)?
+  log_level: list(debug|info|warning|error)?

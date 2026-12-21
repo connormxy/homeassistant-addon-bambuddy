@@ -1,0 +1,16 @@
+configuration:
+  draw_bounding_boxes:
+    name: "Draw Bounding Boxes"
+    description: "Draw red bounding boxes around detected failures on snapshots returned by POST /detect/."
+  ml_api_token:
+    name: "ML API Token"
+    description: "Optional Bearer token (ML_API_TOKEN) required in Authorization headers for /p/ and /detect/. Leave empty to disable authentication."
+  detection_threshold:
+    name: "Detection Threshold"
+    description: "Optional default confidence threshold override (0.01–0.99). Leave empty to use upstream Obico default (0.08)."
+  workers:
+    name: "Gunicorn Workers"
+    description: "Optional number of Gunicorn worker processes (1–4, default 1). Each worker loads its own ONNX model into memory."
+  log_level:
+    name: "Log Level"
+    description: "Optional Gunicorn and application log verbosity (debug, info, warning, error; default info)."

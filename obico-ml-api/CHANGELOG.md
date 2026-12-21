@@ -1,5 +1,14 @@
 # Changelog
 
+## [2026.12.5] - 2026-12-21
+
+- **Slim Multi-Arch Upstream Base (~88% Smaller Image)**: Rebased from the ~5.46 GB CUDA `ml_api_base:1.4` image onto upstream `ghcr.io/thespaghettidetective/obico-ml-api-cpu:2026.12.5` (`python:3.8-slim` + CPU ONNX Runtime + pre-verified ONNX weights), reducing image size to ~650 MB across both `amd64` and `aarch64` with zero CUDA bloat.
+- **Healthcheck Fix**: Switched Docker `HEALTHCHECK` to `curl -fsS http://127.0.0.1:3333/hc/` (trailing slash `/hc/` + 60s `--start-period` for ONNX model load).
+- **Cold-Start Timeout Fix**: Updated Gunicorn launch to `--timeout 120` (matching upstream `Containerfile.cpu`), preventing the 30s default worker kill/respawn loop during cold ONNX initialization on slower hosts.
+- **Upstream 2026.12.5 Reliability & Auth**: Inherited upstream `ML_API_TOKEN` Bearer auth (`auth.py`), `X-Deadline` request budgeting (`deadline.py`), and exponential-backoff retries (`backoff`) on `GET /p/`, and added optional `ml_api_token`, `detection_threshold`, `workers`, and `log_level` add-on options.
+- **Preserved Bambuddy Bounding-Box Contract**: Replaced the duplicated upstream `app/` copy with a thin `addon_wsgi.py` overlay that preserves `POST /detect/` with optional `draw_bounding_boxes` annotation (and enforces `ML_API_TOKEN` when configured) while keeping upstream `GET /p/` and `GET /hc/` intact.
+- **Dead Legacy Cleanup**: Removed the unused `s6-overlay/` tree, duplicated `app/` source/requirements (`ipdb`, unpinned model fetches), and obsolete `S6_*` env vars / `io.hass.base.*` labels.
+
 ## [1.4.2.6] - 2026-07-27
 
 **Notice**: Apologies for recent broken updates during this transition; the new Docker build pipeline issues have been fully resolved, and this update delivers the stable, pre-built containers.

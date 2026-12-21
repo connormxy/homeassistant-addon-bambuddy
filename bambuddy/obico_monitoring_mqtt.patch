@@ -1,69 +1,53 @@
-﻿diff --git a/backend/app/services/mqtt_relay.py b/backend/app/services/mqtt_relay.py
-index 42da86ee..ca47a033 100644
+diff --git a/backend/app/services/mqtt_ha_discovery.py b/backend/app/services/mqtt_ha_discovery.py
+index 8e1f28e..d490e79 100644
+--- a/backend/app/services/mqtt_ha_discovery.py
++++ b/backend/app/services/mqtt_ha_discovery.py
+@@ -340,6 +340,27 @@ def build_printer_config(
+                 "value_json.awaiting_plate_clear",
+                 icon="mdi:tray-alert",
+             ),
++            _binary_sensor(
++                device_id,
++                "obico_monitoring",
++                "Obico Monitoring",
++                "value_json.get('obico_monitoring')",
++                icon="mdi:cctv",
++            ),
++            _binary_sensor(
++                device_id,
++                "obico_active",
++                "Obico ML Active",
++                "value_json.get('obico_active')",
++                icon="mdi:eye-check",
++            ),
++            _binary_sensor(
++                device_id,
++                "obico_failed",
++                "Obico ML Failure",
++                "value_json.get('obico_failed')",
++                icon="mdi:alert-circle",
++            ),
+         ]
+     )
+ 
+diff --git a/backend/app/services/mqtt_relay.py b/backend/app/services/mqtt_relay.py
+index eb34883..8291975 100644
 --- a/backend/app/services/mqtt_relay.py
 +++ b/backend/app/services/mqtt_relay.py
-@@ -37,6 +37,7 @@ class MQTTRelayService:
-         self._smart_plug_service = None  # Lazy import to avoid circular dependency
-         self._settings: dict = {}  # Store settings for smart plug service
-         self._disconnection_event: threading.Event | None = None
-+        self._ha_discovery_published = set()
+@@ -678,6 +678,20 @@ class MQTTRelayService:
  
-     async def configure(self, settings: dict) -> bool:
-         """Configure MQTT connection from settings.
-@@ -226,6 +227,34 @@ class MQTTRelayService:
-         except Exception as e:
-             logger.debug("MQTT publish error: %s", e)
+         snapshot = printer_state_to_dict(state, printer_id, printer_model)
  
-+    def _publish_ha_discovery(self, printer_serial: str, printer_name: str):
-+        """Publish Home Assistant MQTT Discovery configuration for Obico ML sensors."""
-+        device_info = {
-+            "identifiers": [f"bambuddy_{printer_serial}"],
-+            "name": printer_name,
-+            "manufacturer": "BamBuddy"
-+        }
-+        
-+        sensors = [
-+            ("obico_monitoring", "Obico Monitoring", "mdi:cctv"),
-+            ("obico_active", "Obico ML Active", "mdi:eye-check"),
-+            ("obico_failed", "Obico ML Failure", "mdi:alert-circle"),
-+        ]
-+        
-+        for sensor_id, sensor_name, icon in sensors:
-+            topic = f"homeassistant/binary_sensor/bambuddy_{printer_serial}_{sensor_id}/config"
-+            payload = {
-+                "name": sensor_name,
-+                "state_topic": f"{self.topic_prefix}/printers/{printer_serial}/status",
-+                "value_template": f"{{{{ 'ON' if value_json.get('{sensor_id}') else 'OFF' }}}}",
-+                "payload_on": "ON",
-+                "payload_off": "OFF",
-+                "unique_id": f"bambuddy_{printer_serial}_{sensor_id}",
-+                "device": device_info,
-+                "icon": icon
-+            }
-+            self._publish(topic, payload, retain=True)
-+
-     def get_status(self) -> dict:
-         """Get current MQTT relay status for API."""
-         return {
-@@ -252,12 +281,34 @@ class MQTTRelayService:
-             return  # Skip this update, too soon since last publish
-         self._last_printer_status[printer_id] = now
- 
-+        if printer_serial not in self._ha_discovery_published:
-+            self._publish_ha_discovery(printer_serial, printer_name)
-+            self._ha_discovery_published.add(printer_serial)
-+
 +        # Fetch Obico monitoring and failure status
 +        from backend.app.services.obico_detection import obico_detection_service
++
 +        is_active = obico_detection_service.is_monitoring(printer_id)
-+        
 +        has_failed = obico_detection_service._action_fired.get(printer_id, False)
 +        if state.state == "PAUSE":
-+            # Bambuddy internally flushes states during a pause.
-+            # We recover the failure status from our latch to keep it alive during the pause.
++            # Preserve failure status from our latch while paused (anti-strobe).
 +            if obico_detection_service._failure_latched.get(printer_id, False):
 +                has_failed = True
-+        else:
++        elif state.state != "RUNNING":
 +            obico_detection_service._failure_latched.pop(printer_id, None)
 +
 +        is_monitoring = is_active or has_failed
@@ -71,12 +55,13 @@ index 42da86ee..ca47a033 100644
          # Build status payload from PrinterState
          payload = {
              "printer_id": printer_id,
-             "printer_name": printer_name,
-             "printer_serial": printer_serial,
+@@ -687,6 +701,9 @@ class MQTTRelayService:
+             "model": printer_model,
+             "firmware_version": snapshot["firmware_version"],
              "timestamp": datetime.now(timezone.utc).isoformat(),
 +            "obico_active": is_active,
 +            "obico_failed": has_failed,
 +            "obico_monitoring": is_monitoring,
              "connected": state.connected,
              "state": state.state,
-             "progress": state.progress,
+             # What the printer is doing within that state, as the printer card names it.

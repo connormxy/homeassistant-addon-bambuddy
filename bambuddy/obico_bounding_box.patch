@@ -1,48 +1,17 @@
-diff --git a/backend/app/services/obico_actions.py b/backend/app/services/obico_actions.py
-index aaea5ed5..ef4d61b5 100644
---- a/backend/app/services/obico_actions.py
-+++ b/backend/app/services/obico_actions.py
-@@ -13,7 +13,7 @@ from backend.app.models.printer import Printer
- logger = logging.getLogger(__name__)
- 
- 
--async def execute_action(printer_id: int, action: str, task_name: str, score: float) -> None:
-+async def execute_action(printer_id: int, action: str, task_name: str, score: float, image_data: bytes | None = None) -> None:
-     """Run the configured action for a detected print failure.
- 
-     action: 'notify' | 'pause' | 'pause_and_off'
-@@ -26,7 +26,7 @@ async def execute_action(printer_id: int, action: str, task_name: str, score: fl
-     if action == "pause_and_off":
-         await _turn_off_linked_plugs(printer_id)
- 
--    await _notify(printer_id, printer_name, task_name, score, action)
-+    await _notify(printer_id, printer_name, task_name, score, action, image_data)
- 
- 
- async def _get_printer_name(printer_id: int) -> str:
-@@ -63,7 +63,7 @@ async def _turn_off_linked_plugs(printer_id: int) -> None:
-                 logger.error("Obico action: failed to turn off plug %s: %s", plug.name, e)
- 
- 
--async def _notify(printer_id: int, printer_name: str, task_name: str, score: float, action: str) -> None:
-+async def _notify(printer_id: int, printer_name: str, task_name: str, score: float, action: str, image_data: bytes | None = None) -> None:
-     """Fire the AI Failure Detection notification (#1794).
- 
-     Routed to its own event in 0.2.5b1; previously rode the multiplexed
-@@ -81,6 +81,7 @@ async def _notify(printer_id: int, printer_name: str, task_name: str, score: flo
-                 confidence=score,
-                 action=action,
-                 db=db,
-+                image_data=image_data,
-             )
-         except Exception as e:
-             logger.error("Obico notify failed for printer %s: %s", printer_id, e)
 diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obico_detection.py
-index 44ed6f3d..639e533f 100644
+index 239a804..8c9d221 100644
 --- a/backend/app/services/obico_detection.py
 +++ b/backend/app/services/obico_detection.py
-@@ -87,6 +87,8 @@ class ObicoDetectionService:
-         self._last_class: dict[int, str] = {}
+@@ -8,6 +8,7 @@ See `obico_smoothing.py` for the EWM + rolling-mean math (Obico's own).
+ """
+ 
+ import asyncio
++import base64
+ import json
+ import logging
+ import secrets
+@@ -120,6 +121,8 @@ class ObicoDetectionService:
+         self._errors: dict[int, str] = {}
          # printer_id -> whether an action has already been fired for the current print
          self._action_fired: dict[int, bool] = {}
 +        # printer_id -> whether a failure action was dispatched (persists during pause)
@@ -50,54 +19,106 @@ index 44ed6f3d..639e533f 100644
          # Global detection event log (most-recent-first)
          self._history: deque = deque(maxlen=HISTORY_MAX)
          self._last_error: str | None = None
-@@ -239,41 +241,67 @@ class ObicoDetectionService:
+@@ -134,6 +137,7 @@ class ObicoDetectionService:
+             self._last_class,
+             self._errors,
+             self._action_fired,
++            self._failure_latched,
+         ):
+             state.pop(printer_id, None)
+ 
+@@ -159,6 +163,7 @@ class ObicoDetectionService:
+         self._state_keys.clear()
+         self._print_ids.clear()
+         self._action_fired.clear()
++        self._failure_latched.clear()
+         self._last_class.clear()
+         self._errors.clear()
+         self._last_error = None
+@@ -261,6 +266,7 @@ class ObicoDetectionService:
+             self._state_keys,
+             self._print_ids,
+             self._action_fired,
++            self._failure_latched,
+             self._last_class,
+             self._errors,
+         ):
+@@ -317,48 +323,38 @@ class ObicoDetectionService:
              self._state_keys[printer_id] = key
+             self._print_ids.pop(printer_id, None)
              self._action_fired[printer_id] = False
++            self._failure_latched.pop(printer_id, None)
+         if job_id:
+             self._print_ids[printer_id] = job_id
  
 -        # Capture locally first, then hand Obico a nonce URL that returns the
 -        # cached bytes instantly. Obico's ML API is GET-only (/p/?img=URL) with a
 -        # hardcoded 5s read timeout which would otherwise race our /camera/snapshot
 -        # keyframe wait.
-+        # Capture locally first. If the Obico ML server supports the /detect/ POST endpoint,
-+        # we can send the image directly. Otherwise we fallback to handing it a nonce URL.
++        # Capture locally first. If the Obico ML server supports the POST /detect/
++        # endpoint (sidecar bounding-box API), send the frame directly; otherwise
++        # fall back to Obico's stock GET /p/?img=URL endpoint.
          frame = await self._capture_frame(printer_id)
          if not frame:
-             self._last_error = f"Failed to capture snapshot for printer {printer_id}"
-             logger.warning(self._last_error)
+             self._no_verdict(printer_id, f"Failed to capture snapshot for printer {printer_id}")
              return
  
--        external_url = settings.get("external_url") or ""
--        if not external_url:
--            self._last_error = (
--                "external_url setting is empty — Obico's ML API needs a reachable URL to fetch the snapshot from. "
--                "Set Settings → General → External URL."
+-        snapshot_base_url = settings.get("snapshot_base_url") or ""
+-        if not snapshot_base_url:
+-            self._no_verdict(
+-                printer_id,
+-                "bambuddy_internal_url and external_url settings are empty — Obico's ML API needs a reachable URL to fetch the snapshot from. "
+-                "Set Settings → Failure Detection → Bambuddy Internal URL or Settings → Network → External URL.",
 -            )
 +        ml_url_base = settings.get("ml_url", "").rstrip("/")
 +        if not ml_url_base:
-+            self._last_error = "ml_url setting is empty."
-             logger.warning(self._last_error)
++            self._no_verdict(printer_id, "ml_url setting is empty.")
              return
  
 -        nonce = await stash_frame(frame)
--        snapshot_url = f"{external_url}/api/v1/obico/cached-frame/{nonce}"
+-        snapshot_url = f"{snapshot_base_url}/api/v1/obico/cached-frame/{nonce}"
 -        ml_url = f"{settings['ml_url']}/p/"
-+        detections = []
-+        img_with_detections = None
++        headers = auth_headers(settings.get("ml_token"))
++        detections: list = []
++        img_with_detections: bytes | None = None
 +        detect_success = False
  
          try:
-+            import base64
 +            img_b64 = base64.b64encode(frame).decode("utf-8")
              async with httpx.AsyncClient(timeout=DETECTION_TIMEOUT) as client:
--                resp = await client.get(ml_url, params={"img": snapshot_url})
+-                resp = await client.get(
+-                    ml_url,
+-                    params={"img": snapshot_url},
+-                    headers=auth_headers(settings.get("ml_token")),
++                detect_url = f"{ml_url_base}/detect/"
++                resp = await client.post(
++                    detect_url,
++                    json={"img": img_b64},
++                    headers=headers,
+                 )
+                 if resp.status_code == 401:
+-                    # The server runs with ML_API_TOKEN set and rejected ours.
+-                    # Say so plainly: the health endpoint is ungated, so "Test
+-                    # Connection" passes against exactly this configuration and
+-                    # a raw 401 gives the user nothing to act on (#2733).
+-                    #
+-                    # Obico's auth decorator runs before the handler, so a call
+-                    # rejected here leaves no trace in the ML API's own log —
+-                    # which is how #2952 came to be reported as "the loop never
+-                    # calls the ML API" while it was calling it every 10s.
+                     self._no_verdict(
+                         printer_id,
+                         "Obico ML API rejected the token (401). Set Settings → Failure Detection → "
+@@ -366,14 +362,64 @@ class ObicoDetectionService:
+                         "on the server.",
+                     )
+                     return
 -                resp.raise_for_status()
 -                payload = resp.json()
-+                detect_url = f"{ml_url_base}/detect/"
-+                resp = await client.post(detect_url, json={"img": img_b64, "threshold": settings.get("sensitivity", 0.2)})
 +                if resp.status_code == 200:
 +                    payload = resp.json()
-+                    detections = payload.get("detections", [])
-+                    img_with_detections_b64 = payload.get("image_with_detections")
++                    detections = payload.get("detections", []) if isinstance(payload, dict) else []
++                    img_with_detections_b64 = payload.get("image_with_detections") if isinstance(payload, dict) else None
 +                    if img_with_detections_b64:
 +                        img_with_detections = base64.b64decode(img_with_detections_b64)
 +                    detect_success = True
@@ -105,62 +126,71 @@ index 44ed6f3d..639e533f 100644
 +                    logger.debug("POST /detect/ returned %s, falling back to GET /p/", resp.status_code)
          except Exception as e:
 -            detail = str(e) or type(e).__name__
--            self._last_error = f"ML API call failed for printer {printer_id}: {detail}"
--            logger.warning(self._last_error)
+-            self._no_verdict(printer_id, f"ML API call failed for printer {printer_id}: {detail}")
 -            return
 +            logger.debug("POST /detect/ failed (%s), falling back to GET /p/", e)
 +
 +        if not detect_success:
-+            external_url = settings.get("external_url") or ""
-+            if not external_url:
-+                self._last_error = (
-+                    "external_url setting is empty — Obico's ML API needs a reachable URL to fetch the snapshot from. "
-+                    "Set Settings → General → External URL."
++            snapshot_base_url = settings.get("snapshot_base_url") or ""
++            if not snapshot_base_url:
++                self._no_verdict(
++                    printer_id,
++                    "bambuddy_internal_url and external_url settings are empty — Obico's ML API needs a reachable URL to fetch the snapshot from. "
++                    "Set Settings → Failure Detection → Bambuddy Internal URL or Settings → Network → External URL.",
 +                )
-+                logger.warning(self._last_error)
 +                return
-+
-+            nonce = await stash_frame(frame)
-+            snapshot_url = f"{external_url}/api/v1/obico/cached-frame/{nonce}"
-+            ml_url = f"{ml_url_base}/p/"
  
 -        detections = payload.get("detections", []) if isinstance(payload, dict) else []
++            nonce = await stash_frame(frame)
++            snapshot_url = f"{snapshot_base_url}/api/v1/obico/cached-frame/{nonce}"
++            ml_url = f"{ml_url_base}/p/"
++
 +            try:
 +                async with httpx.AsyncClient(timeout=DETECTION_TIMEOUT) as client:
-+                    resp = await client.get(ml_url, params={"img": snapshot_url})
++                    resp = await client.get(
++                        ml_url,
++                        params={"img": snapshot_url},
++                        headers=headers,
++                    )
++                    if resp.status_code == 401:
++                        # The server runs with ML_API_TOKEN set and rejected ours.
++                        # Say so plainly: the health endpoint is ungated, so "Test
++                        # Connection" passes against exactly this configuration and
++                        # a raw 401 gives the user nothing to act on (#2733).
++                        #
++                        # Obico's auth decorator runs before the handler, so a call
++                        # rejected here leaves no trace in the ML API's own log —
++                        # which is how #2952 came to be reported as "the loop never
++                        # calls the ML API" while it was calling it every 10s.
++                        self._no_verdict(
++                            printer_id,
++                            "Obico ML API rejected the token (401). Set Settings → Failure Detection → "
++                            "ML API Token to the ML_API_TOKEN the server runs with, or clear ML_API_TOKEN "
++                            "on the server.",
++                        )
++                        return
 +                    resp.raise_for_status()
 +                    payload = resp.json()
-+                    detections = payload.get("detections", []) if isinstance(payload, dict) else []
 +            except Exception as e:
 +                detail = str(e) or type(e).__name__
-+                self._last_error = f"ML API call failed for printer {printer_id}: {detail}"
-+                logger.warning(self._last_error)
++                self._no_verdict(printer_id, f"ML API call failed for printer {printer_id}: {detail}")
 +                return
++
++            detections = payload.get("detections", []) if isinstance(payload, dict) else []
          current_p = score_from_detections(detections)
-         state = self._states[printer_id]
-         score = state.update(current_p)
-@@ -300,9 +328,10 @@ class ObicoDetectionService:
+         state = self._states.get(printer_id)
+         if state is None:
+@@ -404,7 +450,8 @@ class ObicoDetectionService:
  
-         if verdict == "failure" and not self._action_fired.get(printer_id):
+         if triggers_action(verdict, settings["action"]) and not self._action_fired.get(printer_id):
              self._action_fired[printer_id] = True
--            await self._dispatch_action(printer_id, settings["action"], task_name, score)
+-            await self._dispatch_action(printer_id, settings["action"], task_name, score, frame)
 +            self._failure_latched[printer_id] = True
-+            await self._dispatch_action(printer_id, settings["action"], task_name, score, img_with_detections)
++            await self._dispatch_action(printer_id, settings["action"], task_name, score, img_with_detections or frame)
  
--    async def _dispatch_action(self, printer_id: int, action: str, task_name: str, score: float):
-+    async def _dispatch_action(self, printer_id: int, action: str, task_name: str, score: float, image_data: bytes | None = None):
-         from backend.app.services.obico_actions import execute_action
- 
-         logger.warning(
-@@ -313,13 +342,17 @@ class ObicoDetectionService:
-             action,
-         )
-         try:
--            await execute_action(printer_id, action, task_name, score)
-+            await execute_action(printer_id, action, task_name, score, image_data=image_data)
-         except Exception as e:
-             self._last_error = f"Action dispatch failed: {e or type(e).__name__}"
-             logger.error(self._last_error)
+     async def _dispatch_action(
+         self, printer_id: int, action: str, task_name: str, score: float, frame: bytes | None = None
+@@ -428,6 +475,10 @@ class ObicoDetectionService:
  
      # ---- queries ----
  
@@ -168,6 +198,6 @@ index 44ed6f3d..639e533f 100644
 +        """Return True if the printer is actively being monitored for failure detection."""
 +        return printer_id in self._states and self._task is not None and not self._task.done()
 +
-     def get_status(self, sensitivity: str = "medium") -> dict:
-         # Report the thresholds for the configured sensitivity, not a hardcoded
-         # "medium" — otherwise the Status panel always shows the medium row
+     def get_per_printer(self) -> dict:
+         """Live classification per actively monitored printer.
+ 

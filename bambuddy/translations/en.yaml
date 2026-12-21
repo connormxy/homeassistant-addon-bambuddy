@@ -20,30 +20,18 @@ configuration:
   virtual_printer_pasv_address:
     name: "Virtual Printer Passive IP"
     description: "Optional FTP passive IP for complex NAT setups. Leave empty to auto-detect."
+  virtual_printer_advertise_address:
+    name: "Virtual Printer Advertise IP"
+    description: "Optional IP address advertised for Virtual Printer discovery. Leave empty to auto-detect."
+  use_system_trust_store:
+    name: "Use System Trust Store"
+    description: "Use the container's system CA bundle (and any custom .crt certificates in /usr/local/share/ca-certificates) instead of certifi."
   obico_ml_url:
     name: "Obico ML Server URL"
     description: "Self-hosted AI failure detection server URL. Must include http:// or https:// (default http://127.0.0.1:3333)."
   bambuddy_external_roots:
     name: "External Roots Allowlist"
     description: "Colon-separated list of container paths allowed in File Manager (e.g. /share/nas_drive:/share/external). Do NOT include /share/bambuddy."
-  mqtt_enabled:
-    name: "Enable MQTT Relay"
-    description: "Toggle MQTT output; leave blank for auto-discovery. Can edit settings within Bambuddy after startup."
-  mqtt_broker:
-    name: "MQTT Broker Address"
-    description: "Host of your MQTT broker without protocol or port (e.g., 192.168.1.100). Do NOT include mqtt:// or http://. Automatically provided by HAOS Supervisor if left blank."
-  mqtt_port:
-    name: "MQTT Broker Port"
-    description: "Connection port for your MQTT broker. Typically 1883 (unencrypted) or 8883 (encrypted). Auto-discovered if left blank."
-  mqtt_username:
-    name: "MQTT Username"
-    description: "Username for MQTT broker authentication. Auto-discovered if left blank."
-  mqtt_password:
-    name: "MQTT Password"
-    description: "Broker password; auto-discovered if blank."
-  mqtt_topic_prefix:
-    name: "MQTT Topic Prefix"
-    description: "Root topic for relaying all printer status events; defaults to 'bambuddy' if left blank."
-  mqtt_use_tls:
-    name: "MQTT TLS/SSL"
-    description: "Use encrypted TLS connection for MQTT; auto-discovered if left blank."
+  port:
+    name: "Web UI Port"
+    description: "Optional HTTP listen port override (default 8000). Leave empty unless resolving a port conflict or running an isolated test instance."

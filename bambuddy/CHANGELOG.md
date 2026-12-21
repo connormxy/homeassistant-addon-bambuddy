@@ -4,6 +4,16 @@
 
 All notable changes to the App will be documented in this file.
 
+## [1.4.0] - 2026-12-21
+
+- **Upstream Bump**: Updated base Bambuddy image from `1.2.5` to `1.4.0`. Upstream highlights include native Home Assistant MQTT Discovery (`#3724`), Home Assistant notification `action` mode (`#2778`), native Obico failure snapshot attachment, MCP endpoint (`/mcp`), PDF thumbnails, archive per-run timelapses, and Virtual Printer enhancements. See the [Upstream Bambuddy Changelog](https://github.com/maziggy/bambuddy/blob/main/CHANGELOG.md) for full details.
+- **Debian Trixie Base & Pinned Dependencies**: Migrated the add-on base image from Debian Bookworm to Debian Trixie (`python3` 3.13, `libpng16-16t64`, explicit `patch`, `iproute2`, `openssh-client`, `ca-certificates`) and switched to upstream's pinned `requirements.lock`.
+- **Security & Memory Hardening**: Upgraded `pip>=26.1.2` (`CVE-2026-6357`), removed BuildKit-only `--mount=type=cache` for stock HAOS Supervisor compatibility, added `MALLOC_ARENA_MAX=2` (`#3834`) and `MPLCONFIGDIR=/tmp/matplotlib`, and enabled `--timeout-graceful-shutdown 5` on `uvicorn`.
+- **Fix — Library & Archive Symlink Containment**: Added `library_symlink_path.patch` so files under operator-symlinked managed data directories (`/config/data/{archive,virtual_printer,backups,firmware} -> /share/bambuddy*/...`) pass containment checks in `library.py` (`to_absolute_path` library thumbnails), `archives.py` (per-run timelapses and source 3MF uploads), `archive.py` (timelapse relative paths), and `safe_path.py` while continuing to block `../` traversal and arbitrary symlink escapes.
+- **3-Tier Share Isolation & Runtime Config**: Isolated share directories cleanly across `local` (`/share/bambuddy-local`), `dev` (`/share/bambuddy-dev`), and production (`/share/bambuddy`), fixed the first-boot seeding race so only `{archive,virtual_printer,backups,firmware}` are copied without touching `slicer/`, mapped both `SLICER_API_URL` and `BAMBU_STUDIO_API_URL`, and added optional `port`, `virtual_printer_advertise_address`, and `use_system_trust_store` options.
+- **Rebased Add-on Patches**: Rebased `notification_service.patch` (preserving `action` mode alongside HA 2024.6+ `notify.*` entities), `obico_bounding_box.patch` (dropped obsolete `obico_actions.py` hunk, preserved `ML_API_TOKEN` auth and `bambuddy_internal_url` fallback, fixed numeric `POST /detect/` threshold), and `obico_monitoring_mqtt.patch` (integrated Obico binary sensors natively into `mqtt_ha_discovery.py` with pause-latch anti-strobe).
+- **Cleanup**: Removed 7 orphaned legacy `mqtt_*` entries from `translations/en.yaml` and added translations for the new optional configuration fields.
+
 ## [1.2.5.6] - 2026-07-27
 
 **Notice**: Apologies for recent broken updates during this transition; the new Docker build pipeline issues have been fully resolved, and this update delivers the stable, pre-built containers.
