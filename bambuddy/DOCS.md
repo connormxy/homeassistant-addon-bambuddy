@@ -16,7 +16,9 @@ To use automated print queuing and local headless slicing, install one or both c
 Because Bambuddy runs in `host_network` mode, it reaches co-located sidecars over loopback without extra DNS setup:
 * **`bambu_studio_api_url`**: `http://127.0.0.1:3001`
 * **`orcaslicer_api_url`**: `http://127.0.0.1:3003`
-* **`preferred_slicer`**: Default slicer engine (`bambu_studio` or `orcaslicer`).
+* **`preferred_slicer`**: Default server-side slicer engine (`bambu_studio` or `orcaslicer`), reconciled into Bambuddy's database on startup. *(Note: Bambuddy `v1.4.0+` defaults to desktop protocol links until you enable **Use Slicer API** inside Bambuddy's Web UI under `Settings` > `Slicer`. In the File Manager 3D Model Viewer, a split-button dropdown also lets you open models in Bambu Studio or OrcaSlicer on the fly.)*
+
+> **Web UI vs. HA App Config Precedence:** Database-backed options (`preferred_slicer`, `obico_ml_url`) use 3-way reconciliation — initial values seed on first boot, edits made inside Bambuddy's Web UI are preserved across restarts (with a startup log notice if HA App Config still holds an older value), and explicit changes saved in the HA App Config tab apply on the next restart.
 
 ### AI Failure Detection (Obico ML)
 * **`obico_ml_url`** (default `http://127.0.0.1:3333`): URL of your self-hosted Obico ML API server. Pre-configured to reach the companion **Bambuddy Obico ML API** add-on (`bambuddy_obico_ml`) on the same host.

@@ -6,7 +6,7 @@
 - **Healthcheck Fix**: Switched Docker `HEALTHCHECK` to `curl -fsS http://127.0.0.1:3333/hc/` (trailing slash `/hc/` + 60s `--start-period` for ONNX model load).
 - **Cold-Start Timeout Fix**: Updated Gunicorn launch to `--timeout 120` (matching upstream `Containerfile.cpu`), preventing the 30s default worker kill/respawn loop during cold ONNX initialization on slower hosts.
 - **Upstream 2026.12.5 Reliability & Auth**: Inherited upstream `ML_API_TOKEN` Bearer auth (`auth.py`), `X-Deadline` request budgeting (`deadline.py`), and exponential-backoff retries (`backoff`) on `GET /p/`, and added optional `ml_api_token`, `detection_threshold`, `workers`, and `log_level` add-on options.
-- **Preserved Bambuddy Bounding-Box Contract**: Replaced the duplicated upstream `app/` copy with a thin `addon_wsgi.py` overlay that preserves `POST /detect/` with optional `draw_bounding_boxes` annotation (and enforces `ML_API_TOKEN` when configured) while keeping upstream `GET /p/` and `GET /hc/` intact.
+- **Preserved & Fixed Bambuddy Bounding-Box Contract**: Replaced the duplicated upstream `app/` copy with a thin `addon_wsgi.py` overlay that preserves `POST /detect/` with optional `draw_bounding_boxes` annotation (fixed YOLO center-coordinate `(xc, yc, w, h)` box alignment, added `16 MiB` request-body / `8190`-byte request-line / `16M`-pixel OpenCV DoS caps, `IMREAD_COLOR` decoding, bounded `threshold` validation, fail-closed `options.json` loading, and build-time symbol assertions) while keeping upstream `GET /p/` and `GET /hc/` intact.
 - **Dead Legacy Cleanup**: Removed the unused `s6-overlay/` tree, duplicated `app/` source/requirements (`ipdb`, unpinned model fetches), and obsolete `S6_*` env vars / `io.hass.base.*` labels.
 
 ## [1.4.2.6] - 2026-07-27

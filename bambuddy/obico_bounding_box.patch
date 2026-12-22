@@ -1,15 +1,31 @@
 diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obico_detection.py
 --- a/backend/app/services/obico_detection.py
 +++ b/backend/app/services/obico_detection.py
-@@ -8,6 +8,7 @@
+@@ -8,6 +8,8 @@
  """
  
  import asyncio
 +import base64
++import binascii
  import json
  import logging
  import secrets
-@@ -120,6 +121,12 @@
+@@ -37,7 +39,14 @@
+ # smoothing and its "action fired", so a resumed print isn't re-armed (#3459).
+ # PREPARE/SLICING only come before a print, and catch a reprint of the same
+ # file with no job id whose FINISH fell between two polls.
++_ACTIVE_STATES = ("RUNNING", "PRINTING")
+ _ENDED_STATES = ("FINISH", "FAILED", "IDLE", "PREPARE", "SLICING")
++DETECT_FALLBACK_TTL = 900.0
++_TOKEN_REJECTED_MSG = (
++    "Obico ML API rejected the token (401). Set Settings → Failure Detection → "
++    "ML API Token to the ML_API_TOKEN the server runs with, or clear ML_API_TOKEN "
++    "on the server."
++)
+ 
+ HISTORY_MAX = 50
+ HEALTH_TIMEOUT = 5.0
+@@ -120,6 +129,12 @@
          self._errors: dict[int, str] = {}
          # printer_id -> whether an action has already been fired for the current print
          self._action_fired: dict[int, bool] = {}
@@ -17,12 +33,12 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
 +        self._failure_latched: dict[int, bool] = {}
 +        # printer_ids that have entered PAUSE since the failure latched (clears latch on resume)
 +        self._failure_seen_pause: set[int] = set()
-+        # ml_url bases confirmed to lack POST /detect/ (404/405/501) -> go straight to GET /p/
-+        self._detect_unsupported_urls: set[str] = set()
++        # ml_url base -> monotonic expiry for cached GET /p/ fallback after 404/405/501
++        self._detect_unsupported_urls: dict[str, float] = {}
          # Global detection event log (most-recent-first)
          self._history: deque = deque(maxlen=HISTORY_MAX)
          self._last_error: str | None = None
-@@ -134,8 +141,10 @@
+@@ -134,8 +149,10 @@
              self._last_class,
              self._errors,
              self._action_fired,
@@ -33,7 +49,7 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
  
      # ---- lifecycle ----
  
-@@ -159,6 +168,9 @@
+@@ -159,6 +176,9 @@
          self._state_keys.clear()
          self._print_ids.clear()
          self._action_fired.clear()
@@ -43,7 +59,17 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
          self._last_class.clear()
          self._errors.clear()
          self._last_error = None
-@@ -261,10 +273,12 @@
+@@ -247,7 +267,8 @@
+             if not printer_manager.is_connected(printer_id):
+                 continue
+             print_state = getattr(status, "state", None) if status else None
+-            if print_state != "RUNNING":
++            self.sync_print_state(printer_id, print_state)
++            if print_state not in _ACTIVE_STATES:
+                 if print_state is None or print_state in _ENDED_STATES:
+                     # The print is over: the next one starts fresh
+                     self._end_print(printer_id)
+@@ -261,10 +282,12 @@
              self._state_keys,
              self._print_ids,
              self._action_fired,
@@ -56,7 +82,7 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
  
      @staticmethod
      def _job_id(status) -> str | None:
-@@ -317,63 +331,100 @@
+@@ -317,63 +340,106 @@
              self._state_keys[printer_id] = key
              self._print_ids.pop(printer_id, None)
              self._action_fired[printer_id] = False
@@ -71,7 +97,7 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
 -        # keyframe wait.
 +        # Capture locally first. If the Obico ML server supports POST /detect/
 +        # (sidecar bounding-box API), send the frame directly; fall back to stock
-+        # GET /p/?img=URL only when POST /detect/ returns 404/405/501 (cached per URL).
++        # GET /p/?img=URL only when POST /detect/ returns 404/405/501 (TTL-cached).
          frame = await self._capture_frame(printer_id)
          if not frame:
              self._no_verdict(printer_id, f"Failed to capture snapshot for printer {printer_id}")
@@ -102,7 +128,11 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
 +        headers = auth_headers(settings.get("ml_token"))
 +        detections: list = []
 +        img_with_detections: bytes | None = None
-+        use_legacy_get = ml_url_base in self._detect_unsupported_urls
++        fallback_expiry = self._detect_unsupported_urls.get(ml_url_base)
++        if fallback_expiry is not None and time.monotonic() >= fallback_expiry:
++            self._detect_unsupported_urls.pop(ml_url_base, None)
++            fallback_expiry = None
++        use_legacy_get = fallback_expiry is not None
 +
 +        if not use_legacy_get:
 +            try:
@@ -115,24 +145,31 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
 +                        headers=headers,
 +                    )
 +                    if resp.status_code == 401:
-+                        self._no_verdict(
-+                            printer_id,
-+                            "Obico ML API rejected the token (401). Set Settings → Failure Detection → "
-+                            "ML API Token to the ML_API_TOKEN the server runs with, or clear ML_API_TOKEN "
-+                            "on the server.",
-+                        )
++                        self._no_verdict(printer_id, _TOKEN_REJECTED_MSG)
 +                        return
 +                    if resp.status_code in (404, 405, 501):
-+                        logger.info("POST /detect/ unsupported on %s (%s); caching GET /p/ fallback", ml_url_base, resp.status_code)
-+                        self._detect_unsupported_urls.add(ml_url_base)
++                        logger.info(
++                            "POST /detect/ unsupported on %s (%s); caching GET /p/ fallback for %.0fs",
++                            ml_url_base,
++                            resp.status_code,
++                            DETECT_FALLBACK_TTL,
++                        )
++                        self._detect_unsupported_urls[ml_url_base] = time.monotonic() + DETECT_FALLBACK_TTL
 +                        use_legacy_get = True
 +                    else:
 +                        resp.raise_for_status()
 +                        payload = resp.json()
 +                        detections = payload.get("detections", []) if isinstance(payload, dict) else []
 +                        img_with_detections_b64 = payload.get("image_with_detections") if isinstance(payload, dict) else None
-+                        if img_with_detections_b64:
-+                            img_with_detections = base64.b64decode(img_with_detections_b64)
++                        if isinstance(img_with_detections_b64, str) and img_with_detections_b64:
++                            try:
++                                img_with_detections = base64.b64decode(img_with_detections_b64)
++                            except (binascii.Error, TypeError, ValueError) as decode_err:
++                                logger.warning(
++                                    "Ignoring malformed image_with_detections from %s (%s); falling back to raw frame",
++                                    ml_url_base,
++                                    decode_err,
++                                )
 +            except Exception as e:
 +                detail = str(e) or type(e).__name__
 +                self._no_verdict(printer_id, f"Obico ML API (/detect/) call failed for printer {printer_id}: {detail}")
@@ -184,12 +221,7 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
 -
 -        detections = payload.get("detections", []) if isinstance(payload, dict) else []
 +                    if resp.status_code == 401:
-+                        self._no_verdict(
-+                            printer_id,
-+                            "Obico ML API rejected the token (401). Set Settings → Failure Detection → "
-+                            "ML API Token to the ML_API_TOKEN the server runs with, or clear ML_API_TOKEN "
-+                            "on the server.",
-+                        )
++                        self._no_verdict(printer_id, _TOKEN_REJECTED_MSG)
 +                        return
 +                    resp.raise_for_status()
 +                    payload = resp.json()
@@ -202,7 +234,7 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
          current_p = score_from_detections(detections)
          state = self._states.get(printer_id)
          if state is None:
-@@ -404,7 +455,9 @@
+@@ -404,7 +470,12 @@
  
          if triggers_action(verdict, settings["action"]) and not self._action_fired.get(printer_id):
              self._action_fired[printer_id] = True
@@ -210,10 +242,13 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
 +            self._failure_latched[printer_id] = True
 +            self._failure_seen_pause.discard(printer_id)
 +            await self._dispatch_action(printer_id, settings["action"], task_name, score, img_with_detections or frame)
++        elif verdict == "safe" and settings["action"] == "notify" and self._failure_latched.get(printer_id):
++            self._failure_latched.pop(printer_id, None)
++            self._failure_seen_pause.discard(printer_id)
  
      async def _dispatch_action(
          self, printer_id: int, action: str, task_name: str, score: float, frame: bytes | None = None
-@@ -427,6 +480,32 @@
+@@ -427,6 +498,29 @@
              logger.error(self._last_error)
  
      # ---- queries ----
@@ -222,25 +257,22 @@ diff --git a/backend/app/services/obico_detection.py b/backend/app/services/obic
 +        """Return True if the printer is actively being monitored for failure detection."""
 +        return printer_id in self._states and self._task is not None and not self._task.done()
 +
-+    def get_mqtt_status(self, printer_id: int, print_state: str | None) -> tuple[bool, bool, bool]:
-+        """Return (obico_active, obico_failed, obico_monitoring) with anti-strobe pause latch.
-+
-+        - obico_active: True only while RUNNING and actively polling frames (False during PAUSE).
-+        - obico_failed: True when failure action fired; stays latched across PAUSE and clears
-+          when the user resumes (PAUSE -> RUNNING) or when the print ends (IDLE/FINISH/FAILED).
-+        - obico_monitoring: obico_active or obico_failed (keeps chamber lights on without strobing).
-+        """
-+        is_active = print_state == "RUNNING" and self.is_monitoring(printer_id)
++    def sync_print_state(self, printer_id: int, print_state: str | None) -> None:
++        """Update anti-strobe pause latch from observed printer state transitions."""
 +        if print_state == "PAUSE":
 +            if self._failure_latched.get(printer_id, False):
 +                self._failure_seen_pause.add(printer_id)
-+        elif print_state == "RUNNING":
++        elif print_state in _ACTIVE_STATES:
 +            if printer_id in self._failure_seen_pause:
 +                self._failure_latched.pop(printer_id, None)
 +                self._failure_seen_pause.discard(printer_id)
-+        else:
++        elif print_state is None or print_state in _ENDED_STATES:
 +            self._failure_latched.pop(printer_id, None)
 +            self._failure_seen_pause.discard(printer_id)
++
++    def get_mqtt_status(self, printer_id: int, print_state: str | None) -> tuple[bool, bool, bool]:
++        """Pure read-only query returning (obico_active, obico_failed, obico_monitoring)."""
++        is_active = print_state in _ACTIVE_STATES and self.is_monitoring(printer_id)
 +        has_failed = bool(self._failure_latched.get(printer_id, False))
 +        return is_active, has_failed, (is_active or has_failed)
  

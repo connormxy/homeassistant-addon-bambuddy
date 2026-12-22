@@ -6,6 +6,9 @@
   "baseBranches": [
     "dev"
   ],
+  "prBodyNotes": [
+    "Maintainer reminder: Renovate updates Dockerfile pins only. Before merging into `dev` (or promoting to `main`), bump the matching app's `config.yaml` (`-devN` / upstream version) and `CHANGELOG.md`, and verify locally on HAOS via `.private/tooling/haos-local-dev.sh`."
+  ],
   "packageRules": [
     {
       "description": "Track stable semver tags for upstream Bambuddy GHCR image (avoiding v-prefixed or prerelease tags)",

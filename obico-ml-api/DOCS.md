@@ -5,7 +5,7 @@ The Bambuddy Obico ML API is designed to run silently alongside Bambuddy using t
 ## Add-on Options
 
 ### Network
-* **Port (default 3333)**: The port the ML API server runs on. If you change this from `3333`, make sure to update the `obico_ml_url` setting in the main Bambuddy add-on configuration (or its Web UI) to match the new port.
+* **Port (default 3333)**: The port the ML API server runs on. If you change this from `3333`, update `obico_ml_url` in the main Bambuddy app configuration or inside Bambuddy's Web UI (`Settings` > `Failure Detection`) to match — Web UI changes are preserved across restarts unless you explicitly edit `obico_ml_url` in the HA App Configuration tab.
 
 ### Bounding Boxes
 * **Draw Bounding Boxes** (`draw_bounding_boxes`, default `true`): Automatically draws visual red bounding boxes around detected failures on snapshots returned by `POST /detect/` before returning them to Bambuddy. Turn this off if you prefer raw camera snapshots in your notifications.

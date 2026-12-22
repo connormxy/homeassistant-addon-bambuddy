@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+FLAVOR="${SLICER_FLAVOR:-orca}"
+
+if [ -z "${DATA_PATH:-}" ]; then
+  if [ -n "${SUPERVISOR_TOKEN:-}" ]; then
+    RAW="$(curl -fsS --max-time 5 -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" http://supervisor/addons/self/info)" || {
+      echo "FATAL resolving DATA_PATH: failed to query http://supervisor/addons/self/info" >&2
+      exit 1
+    }
+    ID="$(printf '%s' "$RAW" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const s=(d&&d.data&&d.data.slug)||''; if(!s) process.exit(1); process.stdout.write(s);")" || {
+      echo "FATAL resolving DATA_PATH: empty or invalid slug from /addons/self/info" >&2
+      exit 1
+    }
+  else
+    ID="${HOSTNAME:-}"
+  fi
+
+  LOW="$(printf '%s' "$ID" | tr '[:upper:]' '[:lower:]')"
+  case "$LOW" in
+    *local*) DATA_PATH="/share/bambuddy-local/slicer/${FLAVOR}" ;;
+    *dev*)   DATA_PATH="/share/bambuddy-dev/slicer/${FLAVOR}" ;;
+    *)       DATA_PATH="/share/bambuddy/slicer/${FLAVOR}" ;;
+  esac
+fi
+
+mkdir -p "$DATA_PATH"
+export DATA_PATH
+echo "Using DATA_PATH=${DATA_PATH}"
+exec node /app/dist/index.js

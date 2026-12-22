@@ -6,6 +6,7 @@ itself with Gunicorn serving ``addon_wsgi:app``.
 """
 
 import json
+import math
 import os
 import sys
 
@@ -18,15 +19,26 @@ MAX_THRESH = 0.99
 
 
 def load_options(path):
+    """Load HA options.json, failing closed if the file exists but is unreadable/corrupt."""
     if not os.path.exists(path):
         return {}
     try:
         with open(path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
-            return data if isinstance(data, dict) else {}
     except Exception as exc:
-        print(f"Error reading {path}: {exc}", file=sys.stderr)
-        return {}
+        print(
+            f"FATAL: Failed reading/parsing {path} ({exc}); refusing to start with empty options "
+            f"(which would silently disable ML_API_TOKEN authentication).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if not isinstance(data, dict):
+        print(
+            f"FATAL: {path} must contain a JSON object (got {type(data).__name__}); refusing to start.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return data
 
 
 def main():
@@ -45,10 +57,10 @@ def main():
 
     # Optional detection threshold override (consumed by addon_wsgi.py -> server.THRESH)
     raw_threshold = options.get("detection_threshold")
-    if raw_threshold is not None and str(raw_threshold).strip() != "":
+    if raw_threshold is not None and not isinstance(raw_threshold, bool) and str(raw_threshold).strip() != "":
         try:
             parsed_thresh = float(raw_threshold)
-            if MIN_THRESH <= parsed_thresh <= MAX_THRESH:
+            if math.isfinite(parsed_thresh) and MIN_THRESH <= parsed_thresh <= MAX_THRESH:
                 os.environ["THRESH"] = str(parsed_thresh)
             else:
                 print(
@@ -65,7 +77,7 @@ def main():
     # Optional Gunicorn worker count (default 1; each worker loads ONNX weights)
     workers = 1
     raw_workers = options.get("workers", os.environ.get("WORKERS"))
-    if raw_workers is not None and str(raw_workers).strip() != "":
+    if raw_workers is not None and not isinstance(raw_workers, bool) and str(raw_workers).strip() != "":
         try:
             parsed_workers = int(raw_workers)
             if MIN_WORKERS <= parsed_workers <= MAX_WORKERS:
@@ -111,7 +123,7 @@ def main():
         "gunicorn",
         "--bind", "0.0.0.0:3333",
         "--chdir", "/app",
-        "--limit-request-line", "0",
+        "--limit-request-line", "8190",
         "--workers", str(workers),
         "--timeout", "120",
         "--log-level", log_level,

@@ -39,14 +39,25 @@ RUN set -e; \
         exit 1; \
     fi
 
-# Pin and cache-bust upstream orca-slicer-api checkout right before cloning.
+# Pin and cache-bust upstream orca-slicer-api checkout by immutable SHA (no mutable branch dependency).
 ARG ORCA_API_SHA=a6357139e4d952186fd00983264db28d378d4e12
 RUN set -e; \
-    git clone --branch bambuddy/profile-resolver https://github.com/maziggy/orca-slicer-api.git /app/api; \
+    mkdir -p /app/api; \
     cd /app/api; \
-    git checkout --detach "${ORCA_API_SHA}"; \
+    git init; \
+    git remote add origin https://github.com/maziggy/orca-slicer-api.git; \
+    for attempt in 1 2 3; do \
+        git fetch --depth 1 origin "${ORCA_API_SHA}" && break; \
+        [ "$attempt" -eq 3 ] && exit 1; \
+        sleep 10; \
+    done; \
+    git checkout FETCH_HEAD; \
     chmod +x scripts/fetch-bundled-profiles.sh; \
-    scripts/fetch-bundled-profiles.sh /app/squashfs-root "${ORCA_VERSION}" /app/bundled-profiles; \
+    for attempt in 1 2 3; do \
+        scripts/fetch-bundled-profiles.sh /app/squashfs-root "${ORCA_VERSION}" /app/bundled-profiles && break; \
+        [ "$attempt" -eq 3 ] && exit 1; \
+        sleep 10; \
+    done; \
     npm ci; \
     npm run build; \
     npm prune --omit=dev
@@ -92,9 +103,12 @@ ENV PORT=3003 \
     NODE_ENV=production \
     SLICER_FLAVOR=orca
 
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh
+
 EXPOSE 3003
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD curl -fsS http://127.0.0.1:3003/health || exit 1
 
-CMD ["node", "-e", "const fs=require('fs'),http=require('http'),cp=require('child_process');(async()=>{let dp=process.env.DATA_PATH||'';if(!dp){let id='';if(process.env.SUPERVISOR_TOKEN){const raw=await new Promise((res,rej)=>{const req=http.get('http://supervisor/addons/self/info',{headers:{Authorization:'Bearer '+process.env.SUPERVISOR_TOKEN},timeout:5000},r=>{let b='';r.on('data',c=>b+=c);r.on('end',()=>r.statusCode===200?res(b):rej(new Error('HTTP '+r.statusCode)));});req.on('error',rej);req.on('timeout',()=>{req.destroy();rej(new Error('timeout'));});});const parsed=JSON.parse(raw);id=(parsed&&parsed.data&&parsed.data.slug)||'';if(!id)throw new Error('Empty slug from /addons/self/info');}else{id=process.env.HOSTNAME||'';}const low=id.toLowerCase();dp=low.includes('local')?'/share/bambuddy-local/slicer/orca':low.includes('dev')?'/share/bambuddy-dev/slicer/orca':'/share/bambuddy/slicer/orca';}fs.mkdirSync(dp,{recursive:true});console.log('Using DATA_PATH='+dp);let stopping=false;const child=cp.spawn(process.execPath,['/app/dist/index.js'],{stdio:'inherit',env:{...process.env,DATA_PATH:dp}});for(const sig of ['SIGTERM','SIGINT']){process.on(sig,()=>{stopping=true;child.kill(sig);});}child.on('exit',(code,sig)=>{if(stopping&&sig)process.exit(0);if(sig){process.removeAllListeners(sig);process.kill(process.pid,sig);}process.exit(code??1);});})().catch(e=>{console.error('FATAL resolving DATA_PATH:',e.message);process.exit(1);});"]
+CMD ["/usr/local/bin/entrypoint.sh"]

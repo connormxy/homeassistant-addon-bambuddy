@@ -1,7 +1,7 @@
 diff --git a/backend/app/services/notification_service.py b/backend/app/services/notification_service.py
 --- a/backend/app/services/notification_service.py
 +++ b/backend/app/services/notification_service.py
-@@ -1444,6 +1444,25 @@
+@@ -1444,6 +1444,35 @@
  
          client = await self._get_client()
          response = await client.post(url, json=payload, headers=headers)
@@ -18,12 +18,22 @@ diff --git a/backend/app/services/notification_service.py b/backend/app/services
 +            and endpoint != "api/services/notify/send_message"
 +        ):
 +            entity_slug = endpoint.split("/", 3)[-1]
++            entity_id = f"notify.{entity_slug}"
++            if "data" in payload:
++                logger.debug("Stripping `data` payload for Home Assistant NotifyEntity fallback (%s)", entity_id)
 +            entity_payload = {k: v for k, v in payload.items() if k != "data"}
-+            entity_payload["entity_id"] = f"notify.{entity_slug}"
++            entity_payload["entity_id"] = entity_id
 +            entity_url = f"{ha_url.rstrip('/')}/api/services/notify/send_message"
 +            fallback_resp = await client.post(entity_url, json=entity_payload, headers=headers)
 +            if fallback_resp.status_code in (200, 201):
 +                response = fallback_resp
++            else:
++                logger.warning(
++                    "Home Assistant notify/send_message fallback for %s failed (HTTP %s): %s",
++                    entity_id,
++                    fallback_resp.status_code,
++                    (fallback_resp.text or "")[:200],
++                )
  
          if response.status_code in (200, 201):
              return True, "Action sent to Home Assistant" if action_mode else "Notification sent via Home Assistant"

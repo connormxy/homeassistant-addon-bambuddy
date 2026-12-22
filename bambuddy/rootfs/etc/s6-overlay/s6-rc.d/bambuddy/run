@@ -7,6 +7,8 @@ set -eo pipefail
 export VIRTUAL_ENV="/opt/venv"
 export PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
+DATA_SUBDIRS=(archive virtual_printer backups firmware)
+
 declare debug
 debug=$(bashio::config 'debug')
 
@@ -25,14 +27,19 @@ else
 fi
 
 SEED_SENTINEL="${SHARE_DIR}/.seeded"
+SEED_SKIPPED_SPACE="false"
 SHOULD_SEED="false"
 if [ ! -f "${SEED_SENTINEL}" ]; then
+    archive_empty="false"
+    if [ ! -d "${SHARE_DIR}/archive" ] || [ -z "$(ls -A "${SHARE_DIR}/archive" 2>/dev/null)" ]; then
+        archive_empty="true"
+    fi
     if [ "${SHARE_DIR}" = "/share/bambuddy-local" ]; then
-        if [ ! -d "${SHARE_DIR}/archive" ] && [ -d "/share/bambuddy/archive" ]; then
+        if [ "${archive_empty}" = "true" ] && [ -d "/share/bambuddy/archive" ]; then
             SHOULD_SEED="true"
         fi
     elif [ "${SHARE_DIR}" = "/share/bambuddy-dev" ]; then
-        if [ -f "/config/data/bambuddy.db" ] && [ ! -d "${SHARE_DIR}/archive" ] && [ -d "/share/bambuddy/archive" ]; then
+        if [ -f "/config/data/bambuddy.db" ] && [ "${archive_empty}" = "true" ] && [ -d "/share/bambuddy/archive" ]; then
             SHOULD_SEED="true"
         fi
     fi
@@ -40,28 +47,47 @@ fi
 
 if [ "${SHOULD_SEED}" = "true" ]; then
     mkdir -p "${SHARE_DIR}"
+    STAGE_DIR="${SHARE_DIR}/.seeding"
+    rm -rf "${STAGE_DIR}"
     need_kb=0
-    for subdir in archive virtual_printer backups firmware; do
-        if [ -d "/share/bambuddy/${subdir}" ] && [ ! -e "${SHARE_DIR}/${subdir}" ]; then
-            sz=$(du -sk "/share/bambuddy/${subdir}" | awk '{print $1}')
-            need_kb=$((need_kb + sz))
+    for subdir in "${DATA_SUBDIRS[@]}"; do
+        if [ -d "/share/bambuddy/${subdir}" ]; then
+            if [ ! -e "${SHARE_DIR}/${subdir}" ] || { [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; }; then
+                # Tolerate transient ENOENT if live production deletes a temp file mid-scan
+                sz=$(du -sk "/share/bambuddy/${subdir}" 2>/dev/null | awk 'NR==1 {print $1}' || true)
+                case "${sz}" in
+                    ''|*[!0-9]*) sz=0 ;;
+                esac
+                need_kb=$((need_kb + sz))
+            fi
         fi
     done
     avail_kb=$(df -Pk "${SHARE_DIR}" | awk 'NR==2 {print $4}')
     # Require 1.2x headroom before copying production archives
     req_kb=$((need_kb + need_kb / 5))
     if [ "${avail_kb:-0}" -lt "${req_kb}" ]; then
-        bashio::log.warning "Skipping ${SHARE_DIR} seeding: need ~${req_kb} KB (with 20% headroom), only ${avail_kb:-0} KB available."
+        SEED_SKIPPED_SPACE="true"
+        bashio::log.warning "Skipping ${SHARE_DIR} seeding: need ~${req_kb} KB (with 20% headroom), only ${avail_kb:-0} KB available. Will retry on next restart after space is freed."
     else
         bashio::log.info "Isolated environment (${SLUG}) atomically seeding Bambuddy data from /share/bambuddy to ${SHARE_DIR}..."
-        for subdir in archive virtual_printer backups firmware; do
-            if [ -d "/share/bambuddy/${subdir}" ] && [ ! -e "${SHARE_DIR}/${subdir}" ]; then
-                tmp_dir="${SHARE_DIR}/.${subdir}.seeding"
-                rm -rf "${tmp_dir}"
-                cp -a --reflink=auto "/share/bambuddy/${subdir}" "${tmp_dir}"
-                mv "${tmp_dir}" "${SHARE_DIR}/${subdir}"
+        mkdir -p "${STAGE_DIR}"
+        seeded_list=()
+        for subdir in "${DATA_SUBDIRS[@]}"; do
+            if [ -d "/share/bambuddy/${subdir}" ]; then
+                if [ ! -e "${SHARE_DIR}/${subdir}" ] || { [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; }; then
+                    cp -a --reflink=auto "/share/bambuddy/${subdir}" "${STAGE_DIR}/${subdir}"
+                    seeded_list+=("${subdir}")
+                fi
             fi
         done
+        # Commit all staged subdirectories together only after every copy succeeded
+        for subdir in "${seeded_list[@]}"; do
+            if [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; then
+                rmdir "${SHARE_DIR}/${subdir}"
+            fi
+            mv "${STAGE_DIR}/${subdir}" "${SHARE_DIR}/${subdir}"
+        done
+        rm -rf "${STAGE_DIR}"
         touch "${SEED_SENTINEL}"
     fi
 fi
@@ -72,65 +98,92 @@ bashio::log.info 'Setting up data directories'
 mkdir -p /config/data
 mkdir -p /config/logs
 
-mkdir -p "${SHARE_DIR}/archive"
-mkdir -p "${SHARE_DIR}/virtual_printer"
-mkdir -p "${SHARE_DIR}/backups"
-mkdir -p "${SHARE_DIR}/firmware"
+for subdir in "${DATA_SUBDIRS[@]}"; do
+    mkdir -p "${SHARE_DIR}/${subdir}"
+done
 
 # Mark dev/local share initialized after first directory creation so brand-new installs never re-seed on boot 2
-if [ "${SHARE_DIR}" != "/share/bambuddy" ] && [ ! -f "${SEED_SENTINEL}" ]; then
+# (skip touching sentinel if seeding was deferred due to insufficient disk space so retry remains armed)
+if [ "${SHARE_DIR}" != "/share/bambuddy" ] && [ "${SEED_SKIPPED_SPACE}" != "true" ] && [ ! -f "${SEED_SENTINEL}" ]; then
     touch "${SEED_SENTINEL}"
 fi
 
-# Legacy pre-0.2.4.5 ${SHARE_DIR}/data migration (dotglob-safe, non-destructive)
+# Legacy pre-0.2.4.5 ${SHARE_DIR}/data migration (dotglob-safe, non-clobbering, non-destructive)
 if [ -d "${SHARE_DIR}/data" ]; then
-  bashio::log.info "Migrating data from old ${SHARE_DIR}/data structure..."
-  (
-    shopt -s dotglob nullglob
-
-    for dbfile in "${SHARE_DIR}"/data/bambuddy.db*; do
-      mv "${dbfile}" /config/data/
-    done
-
-    for subdir in archive virtual_printer backups firmware; do
-      if [ -d "${SHARE_DIR}/data/${subdir}" ]; then
-        items=("${SHARE_DIR}/data/${subdir}"/*)
-        if [ ${#items[@]} -gt 0 ]; then
-          cp -a "${items[@]}" "${SHARE_DIR}/${subdir}/"
-        fi
-        rm -rf "${SHARE_DIR}/data/${subdir}"
-      fi
-    done
-
-    remaining=("${SHARE_DIR}"/data/*)
-    if [ ${#remaining[@]} -gt 0 ]; then
-      mv "${remaining[@]}" /config/data/
-    fi
-
-    if [ -d "${SHARE_DIR}/logs" ]; then
-      log_items=("${SHARE_DIR}"/logs/*)
-      if [ ${#log_items[@]} -gt 0 ]; then
-        mv "${log_items[@]}" /config/logs/
-      fi
-      rmdir "${SHARE_DIR}/logs" 2>/dev/null || mv "${SHARE_DIR}/logs" "${SHARE_DIR}/logs.migrated"
-    fi
-  )
-
   if [ -f /config/data/bambuddy.db ]; then
-    bashio::log.info "Migration successful. Archiving old data directory to ${SHARE_DIR}/data.migrated..."
-    if [ -e "${SHARE_DIR}/data.migrated" ]; then
-      mv "${SHARE_DIR}/data" "${SHARE_DIR}/data.migrated.$(date +%s)"
-    else
-      mv "${SHARE_DIR}/data" "${SHARE_DIR}/data.migrated"
-    fi
+    ignored_dir="${SHARE_DIR}/data.ignored.$(date +%s)"
+    bashio::log.warning "Found legacy ${SHARE_DIR}/data while live /config/data/bambuddy.db already exists; refusing to overwrite live DB/secrets. Archiving untouched to ${ignored_dir}."
+    mv "${SHARE_DIR}/data" "${ignored_dir}"
   else
-    bashio::log.warning "Migration may have been incomplete (bambuddy.db not found). Preserving ${SHARE_DIR}/data as data.bak."
-    mv "${SHARE_DIR}/data" "${SHARE_DIR}/data.bak" 2>/dev/null || true
+    bashio::log.info "Migrating data from old ${SHARE_DIR}/data structure..."
+    mig_need_kb=$(du -sk "${SHARE_DIR}/data" 2>/dev/null | awk 'NR==1 {print $1}' || true)
+    case "${mig_need_kb}" in
+      ''|*[!0-9]*) mig_need_kb=0 ;;
+    esac
+    mig_avail_kb=$(df -Pk /config/data | awk 'NR==2 {print $4}')
+    mig_req_kb=$((mig_need_kb + mig_need_kb / 5))
+    if [ "${mig_avail_kb:-0}" -lt "${mig_req_kb}" ]; then
+      bashio::log.fatal "Insufficient disk space to migrate ${SHARE_DIR}/data (need ~${mig_req_kb} KB, have ${mig_avail_kb:-0} KB). Free space and restart."
+      exit 1
+    fi
+
+    (
+      shopt -s dotglob nullglob
+
+      for dbfile in "${SHARE_DIR}"/data/bambuddy.db*; do
+        cp -an --reflink=auto "${dbfile}" /config/data/
+      done
+
+      for subdir in "${DATA_SUBDIRS[@]}"; do
+        if [ -d "${SHARE_DIR}/data/${subdir}" ]; then
+          items=("${SHARE_DIR}/data/${subdir}"/*)
+          if [ ${#items[@]} -gt 0 ]; then
+            cp -an --reflink=auto "${items[@]}" "${SHARE_DIR}/${subdir}/"
+          fi
+        fi
+      done
+
+      for entry in "${SHARE_DIR}"/data/*; do
+        base=$(basename "${entry}")
+        case "${base}" in
+          bambuddy.db*|archive|virtual_printer|backups|firmware)
+            continue
+            ;;
+          *)
+            cp -an --reflink=auto "${entry}" /config/data/
+            ;;
+        esac
+      done
+
+      if [ -d "${SHARE_DIR}/logs" ]; then
+        log_items=("${SHARE_DIR}"/logs/*)
+        if [ ${#log_items[@]} -gt 0 ]; then
+          cp -an --reflink=auto "${log_items[@]}" /config/logs/
+        fi
+        mv "${SHARE_DIR}/logs" "${SHARE_DIR}/logs.migrated.$(date +%s)"
+      fi
+    )
+
+    if [ -f /config/data/bambuddy.db ]; then
+      archived_dir="${SHARE_DIR}/data.migrated"
+      if [ -e "${archived_dir}" ]; then
+        archived_dir="${SHARE_DIR}/data.migrated.$(date +%s)"
+      fi
+      bashio::log.info "Migration successful. Archiving old data directory to ${archived_dir}..."
+      mv "${SHARE_DIR}/data" "${archived_dir}"
+    else
+      bak_dir="${SHARE_DIR}/data.bak"
+      if [ -e "${bak_dir}" ]; then
+        bak_dir="${SHARE_DIR}/data.bak.$(date +%s)"
+      fi
+      bashio::log.warning "Migration may have been incomplete (bambuddy.db not found). Preserving ${SHARE_DIR}/data as ${bak_dir}."
+      mv "${SHARE_DIR}/data" "${bak_dir}"
+    fi
   fi
 fi
 
-# Safe symlink linking: never rm -rf a real non-empty directory (e.g. after backup restore)
-for subdir in archive virtual_printer backups firmware; do
+# Safe symlink creation: never rm -rf a real non-empty directory (e.g. after backup restore)
+for subdir in "${DATA_SUBDIRS[@]}"; do
   target="/config/data/${subdir}"
   if [ -L "${target}" ]; then
     rm -f "${target}"
@@ -141,7 +194,7 @@ for subdir in archive virtual_printer backups firmware; do
         shopt -s dotglob nullglob
         items=("${target}"/*)
         if [ ${#items[@]} -gt 0 ]; then
-          cp -an "${items[@]}" "${SHARE_DIR}/${subdir}/"
+          cp -an --reflink=auto "${items[@]}" "${SHARE_DIR}/${subdir}/"
         fi
       )
       mv "${target}" "${target}.pre_symlink.$(date +%s)"
@@ -168,9 +221,7 @@ fi
 
 if bashio::config.has_value 'preferred_slicer'; then
   export PREFERRED_SLICER=$(bashio::config 'preferred_slicer')
-  bashio::log.info "Preferred Slicer set to: ${PREFERRED_SLICER}"
-else
-  export PREFERRED_SLICER="bambu_studio"
+  bashio::log.info "Preferred Slicer option: ${PREFERRED_SLICER}"
 fi
 
 if bashio::config.has_value 'orcaslicer_api_url'; then
@@ -247,7 +298,7 @@ if bashio::config.has_value 'obico_ml_url'; then
     url="http://$url"
   fi
   export OBICO_ML_URL="$url"
-  bashio::log.info "Obico ML URL set to: ${OBICO_ML_URL}"
+  bashio::log.info "Obico ML URL option: ${OBICO_ML_URL}"
 fi
 
 if bashio::config.has_value 'bambuddy_external_roots'; then
@@ -255,8 +306,8 @@ if bashio::config.has_value 'bambuddy_external_roots'; then
   bashio::log.info "External roots allowlist configured: ${BAMBUDDY_EXTERNAL_ROOTS}"
 fi
 
-bashio::log.info 'Synchronizing settings to database...'
-python3 /app/scripts/init_settings.py
+bashio::log.info 'Reconciling add-on settings with Bambuddy database...'
+PYTHONPATH=/app python3 /app/scripts/init_settings.py
 
 export HA_URL="http://supervisor/core"
 export HA_TOKEN="${SUPERVISOR_TOKEN}"
