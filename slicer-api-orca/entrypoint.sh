@@ -28,4 +28,4 @@ fi
 mkdir -p "$DATA_PATH"
 export DATA_PATH
 echo "Using DATA_PATH=${DATA_PATH}"
-exec node /app/dist/index.js
+exec node -e "for(const s of ['SIGTERM','SIGINT'])process.on(s,()=>process.exit(0));import('/app/dist/index.js').catch(e=>{console.error(e);process.exit(1);});"
