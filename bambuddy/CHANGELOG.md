@@ -4,6 +4,11 @@
 
 All notable changes to the App will be documented in this file.
 
+## [1.4.1] - 2026-12-24
+
+- **Upstream Bump**: Updated base Bambuddy image from `1.4.0` to `1.4.1`. Upstream highlights include the native MCP `camera_snapshot` tool (`#3986`, respecting `camera:view` permission and printer scope), Print Paused notification event (`#2986`), smart-plug filament-loading wait (`#4079`), opt-in SD card timelapse auto-delete (`#2842`), and upstream bug fixes. See the [Upstream Bambuddy v1.4.1 Release Notes](https://github.com/maziggy/bambuddy/releases/tag/v1.4.1) for full details.
+- **Rebased Add-on Patches**: Rebased `library_symlink_path.patch` and `obico_monitoring_mqtt.patch` cleanly with zero fuzz (`--fuzz=0`) and zero offset against upstream `1.4.1`, and verified `notification_service.patch` and `obico_bounding_box.patch` plus all 8 byte-compiled modules.
+
 ## [1.4.0] - 2026-12-21
 
 - **Upstream Bump**: Updated base Bambuddy image from `1.2.5` to `1.4.0`. Upstream highlights include native Home Assistant MQTT Discovery (`#3724`), Home Assistant notification `action` mode (`#2778`), native Obico failure snapshot attachment, MCP endpoint (`/mcp`), PDF thumbnails, archive per-run timelapses, and Virtual Printer enhancements. See the [Upstream Bambuddy Changelog](https://github.com/maziggy/bambuddy/blob/main/CHANGELOG.md) for full details.

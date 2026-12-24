@@ -1,6 +1,6 @@
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: "Bambuddy (DEV)"
-version: "1.4.0-dev0"
+version: "1.4.1-dev0"
 slug: bambuddy-dev
 image: "ghcr.io/connormxy/bambuddy-dev"
 stage: experimental

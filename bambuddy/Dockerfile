@@ -1,5 +1,5 @@
 # https://contributors.home-assistant.io/apps/guides/dockerfile/
-ARG BAMBUDDY_VERSION="1.4.0"
+ARG BAMBUDDY_VERSION="1.4.1"
 ARG BUILD_FROM="ghcr.io/home-assistant/base-debian:trixie"
 
 FROM ghcr.io/maziggy/bambuddy:${BAMBUDDY_VERSION} AS builder

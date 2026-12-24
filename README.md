@@ -10,7 +10,7 @@
 
 A self-hosted print archive and management system for Bambu Lab 3D printers with local automatic slicing and AI failure monitoring, packaged for easy deployment on Home Assistant OS.
 
-> **Upstream Bambuddy Documentation (`v1.4.0`):** For full application features, screenshots, and user guides, see the [upstream Bambuddy v1.4.0 README](https://github.com/maziggy/bambuddy/blob/v1.4.0/README.md), [v1.4.0 Release Notes](https://github.com/maziggy/bambuddy/releases/tag/v1.4.0), and [Bambuddy Wiki](https://wiki.bambuddy.cool).
+> **Upstream Bambuddy Documentation (`v1.4.1`):** For full application features, screenshots, and user guides, see the [upstream Bambuddy v1.4.1 README](https://github.com/maziggy/bambuddy/blob/v1.4.1/README.md), [v1.4.1 Release Notes](https://github.com/maziggy/bambuddy/releases/tag/v1.4.1), and [Bambuddy Wiki](https://wiki.bambuddy.cool).
 
 ![Supports aarch64 Architecture][aarch64-shield] ![Supports amd64 Architecture][amd64-shield]
 

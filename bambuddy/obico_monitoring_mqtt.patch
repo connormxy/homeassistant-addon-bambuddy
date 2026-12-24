@@ -33,7 +33,7 @@ diff --git a/backend/app/services/mqtt_ha_discovery.py b/backend/app/services/mq
 diff --git a/backend/app/services/mqtt_relay.py b/backend/app/services/mqtt_relay.py
 --- a/backend/app/services/mqtt_relay.py
 +++ b/backend/app/services/mqtt_relay.py
-@@ -678,6 +678,14 @@
+@@ -682,6 +682,14 @@
  
          snapshot = printer_state_to_dict(state, printer_id, printer_model)
  
@@ -48,7 +48,7 @@ diff --git a/backend/app/services/mqtt_relay.py b/backend/app/services/mqtt_rela
          # Build status payload from PrinterState
          payload = {
              "printer_id": printer_id,
-@@ -687,6 +695,9 @@
+@@ -691,6 +699,9 @@
              "model": printer_model,
              "firmware_version": snapshot["firmware_version"],
              "timestamp": datetime.now(timezone.utc).isoformat(),

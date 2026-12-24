@@ -10,15 +10,16 @@ index b41e017..873c807 100644
  import re as _re
  import zipfile
  from collections import defaultdict
-@@ -85,6 +86,7 @@ from backend.app.utils.mixed_filaments import (
+@@ -85,7 +86,7 @@ from backend.app.utils.mixed_filaments import (
      mixed_slot_ids,
      plate_mixed_filaments,
  )
+-from backend.app.utils.safe_path import safe_join_under
 +from backend.app.utils.safe_path import PathTraversalError, assert_under, safe_join_under
  from backend.app.utils.threemf_tools import (
+     PRINTED_ARCHIVE_WITHOUT_MODEL_DETAIL,
      default_plate_gcode_name,
-     expand_to_project_slots,
-@@ -2399,9 +2401,11 @@ async def get_run_timelapse(
+@@ -2402,9 +2403,11 @@ async def get_run_timelapse(
      if not run.timelapse_path:
          raise HTTPException(404, "Timelapse not found")
  
@@ -33,7 +34,7 @@ index b41e017..873c807 100644
          raise HTTPException(404, "Timelapse file not found")
  
      mtime = int(timelapse_path.stat().st_mtime)
-@@ -6038,7 +6042,9 @@ def _resolve_source_3mf_path(archive: PrintArchive, source_filename: str) -> Pat
+@@ -6148,7 +6151,9 @@ def _resolve_source_3mf_path(archive: PrintArchive, source_filename: str) -> Pat
      # ``source_path.relative_to(settings.base_dir)`` raise because the
      # left side is canonical and the right is the symlink path.
      try:
@@ -48,7 +49,7 @@ diff --git a/backend/app/api/routes/library.py b/backend/app/api/routes/library.
 index 78f44a1..eb84e15 100644
 --- a/backend/app/api/routes/library.py
 +++ b/backend/app/api/routes/library.py
-@@ -361,11 +361,28 @@ def to_absolute_path(relative_path: str | None) -> Path | None:
+@@ -365,11 +365,28 @@ def to_absolute_path(relative_path: str | None) -> Path | None:
      if path.is_absolute():
          return path.resolve()
      base = Path(app_settings.base_dir).resolve()

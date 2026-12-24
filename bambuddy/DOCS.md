@@ -44,7 +44,7 @@ Bambuddy connects directly to your printers and can relay events and Home Assist
 * **Automatic setup**: If the official Mosquitto add-on is installed, broker host, port, TLS setting, and credentials are auto-discovered from the Home Assistant Supervisor on startup.
 * **Custom broker overrides**: Manual MQTT fields are intentionally omitted from the HAOS add-on config tab to prevent split-brain conflicts. Configure custom brokers directly inside the **Bambuddy Web UI** (`Settings` > `Integrations` > `MQTT`); UI edits persist across restarts and take precedence over auto-discovery.
 * **Home Assistant Notifications**: Both legacy Mobile App device actions (`notify.mobile_app_<device>`) and modern Home Assistant `notify.*` entities (such as `notify.my_phone` or Notify Entity groups, automatically routed via `notify.send_message`) work out of the box. *(Note: Home Assistant's `notify.send_message` entity action currently accepts only `title` and `message`; use a legacy `notify.mobile_app_<device>` action if you want rich push photo attachments such as Obico failure snapshots.)*
-* **Built-in MCP Server (`v1.4.0+`)**: Bambuddy exposes its Model Context Protocol endpoint at `http://<your-ha-ip>:8000/mcp`.
+* **Built-in MCP Server (`v1.4.0+`)**: Bambuddy exposes its Model Context Protocol endpoint at `http://<your-ha-ip>:8000/mcp`. Starting in `v1.4.1`, this includes the native `camera_snapshot` MCP tool (`camera:view` scope) for returning scaled JPEG camera frames directly to AI assistants.
 
 ### Network Ports (Host Network Mode)
 Because Virtual Printer emulation, SSDP discovery, and camera streaming require direct LAN visibility, this add-on runs with `host_network: true`. Check for conflicts with other add-ons:
@@ -74,4 +74,4 @@ You do not need to drop preset files into `/share` manually. Upload custom `.jso
 
 ## Support & Upstream Docs
 - **App Logs**: Check the **Log** tab on the Bambuddy app page in Home Assistant, or inspect `/addon_configs/<slug>/logs/` via Samba or SSH.
-- **Upstream Bambuddy Docs (`v1.4.0`)**: [README](https://github.com/maziggy/bambuddy/blob/v1.4.0/README.md) · [Release Notes](https://github.com/maziggy/bambuddy/releases/tag/v1.4.0) · [Wiki](https://wiki.bambuddy.cool)
+- **Upstream Bambuddy Docs (`v1.4.1`)**: [README](https://github.com/maziggy/bambuddy/blob/v1.4.1/README.md) · [Release Notes](https://github.com/maziggy/bambuddy/releases/tag/v1.4.1) · [Wiki](https://wiki.bambuddy.cool)

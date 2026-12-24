@@ -23,7 +23,7 @@ If you are upgrading from an older pre-`0.2.4.5` installation, please create a f
 
 ## What This Home Assistant Wrapper Adds
 
-This is a **Home Assistant wrapper** for the upstream [Bambuddy](https://github.com/maziggy/bambuddy) project (`v1.4.0`). It adds:
+This is a **Home Assistant wrapper** for the upstream [Bambuddy](https://github.com/maziggy/bambuddy) project (`v1.4.1`). It adds:
 
 - **🔌 Zero-config HA integration** — Supervisor auto-injects API URL and token; Home Assistant notifications (including 2024.6+ `notify.send_message` entities) work immediately.
 - **📡 Auto-discovered MQTT** — If the Mosquitto add-on is installed, broker credentials are automatically discovered from the Supervisor and synced into Bambuddy (with Web UI overrides preserved).
@@ -35,12 +35,12 @@ This is a **Home Assistant wrapper** for the upstream [Bambuddy](https://github.
 
 ---
 
-## Upstream Bambuddy Documentation (`v1.4.0`)
+## Upstream Bambuddy Documentation (`v1.4.1`)
 
 Rather than duplicating a stale copy of upstream's README here, refer directly to the exact pinned upstream release packaged in this add-on:
 
-- **Upstream README (`v1.4.0`)**: [github.com/maziggy/bambuddy/blob/v1.4.0/README.md](https://github.com/maziggy/bambuddy/blob/v1.4.0/README.md)
-- **Release Notes (`v1.4.0`)**: [github.com/maziggy/bambuddy/releases/tag/v1.4.0](https://github.com/maziggy/bambuddy/releases/tag/v1.4.0)
+- **Upstream README (`v1.4.1`)**: [github.com/maziggy/bambuddy/blob/v1.4.1/README.md](https://github.com/maziggy/bambuddy/blob/v1.4.1/README.md)
+- **Release Notes (`v1.4.1`)**: [github.com/maziggy/bambuddy/releases/tag/v1.4.1](https://github.com/maziggy/bambuddy/releases/tag/v1.4.1)
 - **Official Wiki & Guides**: [wiki.bambuddy.cool](https://wiki.bambuddy.cool)
 - **Upstream Repository**: [github.com/maziggy/bambuddy](https://github.com/maziggy/bambuddy)
 
