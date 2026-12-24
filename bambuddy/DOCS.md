@@ -6,7 +6,6 @@ This add-on provides configuration options to customize your Bambuddy installati
 
 ### General & Debugging
 * **`debug`** (default `false`): Enables verbose debug logging inside Bambuddy.
-* **`port`** (optional, default `8000`): Overrides the TCP port Bambuddy listens on for its Web UI and API (`http://<your-ha-ip>:<port>`). Leave blank to use the default port `8000`. *(Note: because this add-on uses `host_network: true`, Home Assistant's **Open Web UI** link and **Watchdog** always probe `:8000`. If you set a custom `port`, disable Watchdog and open `http://<your-ha-ip>:<port>` directly.)*
 
 ### Auto-Slicing Configuration
 To use automated print queuing and local headless slicing, install one or both companion Slicer API add-ons from this repository:
@@ -45,11 +44,11 @@ Bambuddy connects directly to your printers and can relay events and Home Assist
 * **Automatic setup**: If the official Mosquitto add-on is installed, broker host, port, TLS setting, and credentials are auto-discovered from the Home Assistant Supervisor on startup.
 * **Custom broker overrides**: Manual MQTT fields are intentionally omitted from the HAOS add-on config tab to prevent split-brain conflicts. Configure custom brokers directly inside the **Bambuddy Web UI** (`Settings` > `Integrations` > `MQTT`); UI edits persist across restarts and take precedence over auto-discovery.
 * **Home Assistant Notifications**: Both legacy Mobile App device actions (`notify.mobile_app_<device>`) and modern Home Assistant `notify.*` entities (such as `notify.my_phone` or Notify Entity groups, automatically routed via `notify.send_message`) work out of the box. *(Note: Home Assistant's `notify.send_message` entity action currently accepts only `title` and `message`; use a legacy `notify.mobile_app_<device>` action if you want rich push photo attachments such as Obico failure snapshots.)*
-* **Built-in MCP Server (`v1.4.0+`)**: Bambuddy exposes its Model Context Protocol endpoint at `http://<your-ha-ip>:8000/mcp` (using your configured `port`).
+* **Built-in MCP Server (`v1.4.0+`)**: Bambuddy exposes its Model Context Protocol endpoint at `http://<your-ha-ip>:8000/mcp`.
 
 ### Network Ports (Host Network Mode)
 Because Virtual Printer emulation, SSDP discovery, and camera streaming require direct LAN visibility, this add-on runs with `host_network: true`. Check for conflicts with other add-ons:
-* **`8000` (TCP)**: Bambuddy Web UI and API (overridable via `port`).
+* **`8000` (TCP)**: Bambuddy Web UI and API.
 * **`8883` (TCP)**: Virtual Printer MQTT status stream *(conflicts with Mosquitto TLS if enabled on `8883`; move Mosquitto's TLS port if needed)*.
 * **`3000` & `3002` (TCP)**: Virtual Printer handshake / slicer proxy *(conflicts with Z-Wave JS UI default port `3000`; remap Z-Wave JS UI's host port if installed)*.
 * **`322` & `6000` (TCP)**: RTSP camera streaming ports.

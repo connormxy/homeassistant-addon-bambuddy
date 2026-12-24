@@ -31,12 +31,13 @@ schema:
   use_system_trust_store: bool?
   obico_ml_url: str?
   bambuddy_external_roots: str?
-  port: port?
 map:
   - type: app_config
     read_only: false
   - type: share
     read_only: false
+  - type: all_app_configs
+    read_only: true
 services:
   - mqtt:want
 host_network: true

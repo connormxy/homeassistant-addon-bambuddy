@@ -32,6 +32,3 @@ configuration:
   bambuddy_external_roots:
     name: "External Roots Allowlist"
     description: "Colon-separated list of container paths allowed in File Manager (e.g. /share/nas_drive:/share/external). Do NOT include /share/bambuddy."
-  port:
-    name: "Web UI Port"
-    description: "Optional HTTP listen port override (default 8000). Leave empty unless resolving a port conflict or running an isolated test instance."

@@ -26,77 +26,180 @@ else
     SHARE_DIR="/share/bambuddy"
 fi
 
+mkdir -p /config/data
+mkdir -p /config/logs
+
 SEED_SENTINEL="${SHARE_DIR}/.seeded"
 SEED_SKIPPED_SPACE="false"
-SHOULD_SEED="false"
-if [ ! -f "${SEED_SENTINEL}" ]; then
-    archive_empty="false"
-    if [ ! -d "${SHARE_DIR}/archive" ] || [ -z "$(ls -A "${SHARE_DIR}/archive" 2>/dev/null)" ]; then
-        archive_empty="true"
-    fi
-    if [ "${SHARE_DIR}" = "/share/bambuddy-local" ]; then
-        if [ "${archive_empty}" = "true" ] && [ -d "/share/bambuddy/archive" ]; then
-            SHOULD_SEED="true"
-        fi
-    elif [ "${SHARE_DIR}" = "/share/bambuddy-dev" ]; then
-        if [ -f "/config/data/bambuddy.db" ] && [ "${archive_empty}" = "true" ] && [ -d "/share/bambuddy/archive" ]; then
-            SHOULD_SEED="true"
-        fi
-    fi
-fi
 
-if [ "${SHOULD_SEED}" = "true" ]; then
-    mkdir -p "${SHARE_DIR}"
-    STAGE_DIR="${SHARE_DIR}/.seeding"
-    rm -rf "${STAGE_DIR}"
-    need_kb=0
+dir_size_kb() {
+    local target="$1"
+    local sz
+    sz=$(du -sk "${target}" 2>/dev/null | awk 'NR==1 {print $1}' || true)
+    case "${sz}" in
+        ''|*[!0-9]*) sz=0 ;;
+    esac
+    printf '%s\n' "${sz}"
+}
+
+seed_share_subdirs() {
+    local stage_dir="${SHARE_DIR}/.seeding"
+    rm -rf "${stage_dir}"
+    mkdir -p "${stage_dir}"
+    local seeded_list=()
+    local subdir
     for subdir in "${DATA_SUBDIRS[@]}"; do
         if [ -d "/share/bambuddy/${subdir}" ]; then
             if [ ! -e "${SHARE_DIR}/${subdir}" ] || { [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; }; then
-                # Tolerate transient ENOENT if live production deletes a temp file mid-scan
-                sz=$(du -sk "/share/bambuddy/${subdir}" 2>/dev/null | awk 'NR==1 {print $1}' || true)
-                case "${sz}" in
-                    ''|*[!0-9]*) sz=0 ;;
-                esac
-                need_kb=$((need_kb + sz))
+                cp -a --reflink=auto "/share/bambuddy/${subdir}" "${stage_dir}/${subdir}"
+                seeded_list+=("${subdir}")
             fi
         fi
     done
-    avail_kb=$(df -Pk "${SHARE_DIR}" | awk 'NR==2 {print $4}')
-    # Require 1.2x headroom before copying production archives
-    req_kb=$((need_kb + need_kb / 5))
-    if [ "${avail_kb:-0}" -lt "${req_kb}" ]; then
-        SEED_SKIPPED_SPACE="true"
-        bashio::log.warning "Skipping ${SHARE_DIR} seeding: need ~${req_kb} KB (with 20% headroom), only ${avail_kb:-0} KB available. Will retry on next restart after space is freed."
-    else
-        bashio::log.info "Isolated environment (${SLUG}) atomically seeding Bambuddy data from /share/bambuddy to ${SHARE_DIR}..."
-        mkdir -p "${STAGE_DIR}"
-        seeded_list=()
-        for subdir in "${DATA_SUBDIRS[@]}"; do
-            if [ -d "/share/bambuddy/${subdir}" ]; then
-                if [ ! -e "${SHARE_DIR}/${subdir}" ] || { [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; }; then
-                    cp -a --reflink=auto "/share/bambuddy/${subdir}" "${STAGE_DIR}/${subdir}"
-                    seeded_list+=("${subdir}")
+    for subdir in "${seeded_list[@]}"; do
+        if [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; then
+            rmdir "${SHARE_DIR}/${subdir}"
+        fi
+        mv "${stage_dir}/${subdir}" "${SHARE_DIR}/${subdir}"
+    done
+    rm -rf "${stage_dir}"
+}
+
+if [ "${SHARE_DIR}" != "/share/bambuddy" ] && [ ! -f "${SEED_SENTINEL}" ]; then
+    # Path A: Fresh dev/local install (no DB yet) — atomically clone prod DB + keys + /share via read-only all_app_configs
+    if [ ! -f "/config/data/bambuddy.db" ]; then
+        APP_CONFIGS_ROOT=""
+        if [ -d "/app_configs" ]; then
+            APP_CONFIGS_ROOT="/app_configs"
+        elif [ -d "/addon_configs" ]; then
+            APP_CONFIGS_ROOT="/addon_configs"
+        fi
+
+        PROD_DATA_DIR=""
+        if [ -n "${APP_CONFIGS_ROOT}" ]; then
+            (
+                shopt -s nullglob
+                for cand in "${APP_CONFIGS_ROOT}"/*_bambuddy/data/bambuddy.db; do
+                    cand_dir=$(dirname "${cand}")
+                    cand_slug=$(basename "$(dirname "${cand_dir}")")
+                    cand_slug_lc=$(printf '%s' "${cand_slug}" | tr '[:upper:]' '[:lower:]')
+                    if [ "${cand_slug}" = "${SLUG}" ]; then
+                        continue
+                    fi
+                    case "${cand_slug_lc}" in
+                        *-dev|*_dev|*-local|*_local) continue ;;
+                    esac
+                    printf '%s\n' "${cand_dir}"
+                    break
+                done
+            ) > /tmp/.bambuddy_prod_dir
+            PROD_DATA_DIR=$(cat /tmp/.bambuddy_prod_dir 2>/dev/null || true)
+            rm -f /tmp/.bambuddy_prod_dir
+        fi
+
+        if [ -n "${PROD_DATA_DIR}" ] && [ -f "${PROD_DATA_DIR}/bambuddy.db" ]; then
+            mkdir -p "${SHARE_DIR}"
+            need_kb=0
+            for item in bambuddy.db bambuddy.db-wal bambuddy.db-shm .jwt_secret .mfa_encryption_key plate_calibration .cache; do
+                if [ -e "${PROD_DATA_DIR}/${item}" ] && [ ! -L "${PROD_DATA_DIR}/${item}" ]; then
+                    need_kb=$((need_kb + $(dir_size_kb "${PROD_DATA_DIR}/${item}")))
+                fi
+            done
+            for subdir in "${DATA_SUBDIRS[@]}"; do
+                if [ -d "/share/bambuddy/${subdir}" ]; then
+                    if [ ! -e "${SHARE_DIR}/${subdir}" ] || { [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; }; then
+                        need_kb=$((need_kb + $(dir_size_kb "/share/bambuddy/${subdir}")))
+                    fi
+                fi
+            done
+            avail_cfg_kb=$(df -Pk /config/data | awk 'NR==2 {print $4}')
+            avail_share_kb=$(df -Pk "${SHARE_DIR}" | awk 'NR==2 {print $4}')
+            avail_kb="${avail_cfg_kb:-0}"
+            if [ "${avail_share_kb:-0}" -lt "${avail_kb}" ]; then
+                avail_kb="${avail_share_kb:-0}"
+            fi
+            req_kb=$((need_kb + need_kb / 5))
+            if [ "${avail_kb}" -lt "${req_kb}" ]; then
+                SEED_SKIPPED_SPACE="true"
+                bashio::log.warning "Skipping ${SLUG} prod DB+share seeding: need ~${req_kb} KB (with 20% headroom), only ${avail_kb} KB available. Will retry on next restart after space is freed."
+            else
+                bashio::log.info "Isolated environment (${SLUG}) atomically cloning production DB (${PROD_DATA_DIR}) and share data into ${SHARE_DIR}..."
+                DB_STAGE="/config/data/.seeding"
+                db_ok="false"
+                for attempt in 1 2 3; do
+                    rm -rf "${DB_STAGE}"
+                    mkdir -p "${DB_STAGE}"
+                    cp -a "${PROD_DATA_DIR}/bambuddy.db" "${DB_STAGE}/bambuddy.db" || true
+                    for extra in bambuddy.db-wal bambuddy.db-shm; do
+                        if [ -f "${PROD_DATA_DIR}/${extra}" ]; then
+                            cp -a "${PROD_DATA_DIR}/${extra}" "${DB_STAGE}/${extra}" 2>/dev/null || true
+                        fi
+                    done
+                    if python3 -c "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); res = c.execute('PRAGMA integrity_check').fetchone(); c.close(); sys.exit(0 if res and res[0] == 'ok' else 1)" "${DB_STAGE}/bambuddy.db" 2>/dev/null; then
+                        rm -f "${DB_STAGE}/bambuddy.db-wal" "${DB_STAGE}/bambuddy.db-shm"
+                        db_ok="true"
+                        break
+                    fi
+                    bashio::log.warning "SQLite snapshot integrity check attempt ${attempt}/3 failed (production may be mid-write); retrying..."
+                    sleep 0.5
+                done
+
+                if [ "${db_ok}" = "true" ]; then
+                    for item in .jwt_secret .mfa_encryption_key plate_calibration .cache; do
+                        if [ -e "${PROD_DATA_DIR}/${item}" ] && [ ! -L "${PROD_DATA_DIR}/${item}" ]; then
+                            cp -a "${PROD_DATA_DIR}/${item}" "${DB_STAGE}/${item}"
+                        fi
+                    done
+                    seed_share_subdirs
+                    (
+                        shopt -s dotglob nullglob
+                        for entry in "${DB_STAGE}"/*; do
+                            base=$(basename "${entry}")
+                            rm -rf "/config/data/${base}"
+                            mv "${entry}" "/config/data/${base}"
+                        done
+                    )
+                    rm -rf "${DB_STAGE}"
+                    touch "${SEED_SENTINEL}"
+                    bashio::log.info "Isolated environment (${SLUG}) production DB + share seeding complete."
+                else
+                    rm -rf "${DB_STAGE}"
+                    bashio::log.warning "Production bambuddy.db could not be snapshotted cleanly after 3 attempts (likely active writes). Booting fresh without partial archive seeding; stop production Bambuddy briefly and clear /config/data + ${SEED_SENTINEL} to re-clone."
                 fi
             fi
-        done
-        # Commit all staged subdirectories together only after every copy succeeded
-        for subdir in "${seeded_list[@]}"; do
-            if [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; then
-                rmdir "${SHARE_DIR}/${subdir}"
+        fi
+    # Path B: Upgrading preexisting dev install (already has DB, needs /share/bambuddy-dev populated once)
+    elif [ "${SHARE_DIR}" = "/share/bambuddy-dev" ]; then
+        archive_empty="false"
+        if [ ! -d "${SHARE_DIR}/archive" ] || [ -z "$(ls -A "${SHARE_DIR}/archive" 2>/dev/null)" ]; then
+            archive_empty="true"
+        fi
+        if [ "${archive_empty}" = "true" ] && [ -d "/share/bambuddy/archive" ]; then
+            mkdir -p "${SHARE_DIR}"
+            need_kb=0
+            for subdir in "${DATA_SUBDIRS[@]}"; do
+                if [ -d "/share/bambuddy/${subdir}" ]; then
+                    if [ ! -e "${SHARE_DIR}/${subdir}" ] || { [ -d "${SHARE_DIR}/${subdir}" ] && [ -z "$(ls -A "${SHARE_DIR}/${subdir}" 2>/dev/null)" ]; }; then
+                        need_kb=$((need_kb + $(dir_size_kb "/share/bambuddy/${subdir}")))
+                    fi
+                fi
+            done
+            avail_kb=$(df -Pk "${SHARE_DIR}" | awk 'NR==2 {print $4}')
+            req_kb=$((need_kb + need_kb / 5))
+            if [ "${avail_kb:-0}" -lt "${req_kb}" ]; then
+                SEED_SKIPPED_SPACE="true"
+                bashio::log.warning "Skipping ${SHARE_DIR} seeding: need ~${req_kb} KB (with 20% headroom), only ${avail_kb:-0} KB available. Will retry on next restart after space is freed."
+            else
+                bashio::log.info "Upgrading dev environment (${SLUG}) atomically seeding share data from /share/bambuddy to ${SHARE_DIR}..."
+                seed_share_subdirs
+                touch "${SEED_SENTINEL}"
             fi
-            mv "${STAGE_DIR}/${subdir}" "${SHARE_DIR}/${subdir}"
-        done
-        rm -rf "${STAGE_DIR}"
-        touch "${SEED_SENTINEL}"
+        fi
     fi
 fi
 bashio::log.info "Using share directory: ${SHARE_DIR}"
 
 bashio::log.info 'Setting up data directories'
-
-mkdir -p /config/data
-mkdir -p /config/logs
 
 for subdir in "${DATA_SUBDIRS[@]}"; do
     mkdir -p "${SHARE_DIR}/${subdir}"
@@ -312,12 +415,5 @@ PYTHONPATH=/app python3 /app/scripts/init_settings.py
 export HA_URL="http://supervisor/core"
 export HA_TOKEN="${SUPERVISOR_TOKEN}"
 
-BAMBUDDY_PORT="8000"
-if bashio::config.has_value 'port'; then
-  BAMBUDDY_PORT=$(bashio::config 'port')
-  bashio::log.info "Using custom listen port: ${BAMBUDDY_PORT}"
-fi
-export PORT="${BAMBUDDY_PORT}"
-
-bashio::log.info "Start Bambuddy on port ${BAMBUDDY_PORT} ..."
-exec uvicorn backend.app.main:app --host 0.0.0.0 --port "${BAMBUDDY_PORT}" --loop asyncio --timeout-graceful-shutdown 5
+bashio::log.info "Start Bambuddy on port 8000 ..."
+exec uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --loop asyncio --timeout-graceful-shutdown 5

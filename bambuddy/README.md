@@ -31,7 +31,7 @@ This is a **Home Assistant wrapper** for the upstream [Bambuddy](https://github.
 - **🖼️ Prebuilt multi-arch images with OpenCV** — Built on Debian Trixie with Python 3.13 (`/opt/venv`), `ffmpeg`, and preinstalled `opencv-python-headless`, distributed via GHCR for fast installs and out-of-the-box empty plate detection.
 - **🤖 AI failure detection** — Pre-wired (`obico_ml_url: http://127.0.0.1:3333`) for the companion **Obico ML API** sidecar in this repository. Push notifications include annotated bounding boxes, and three Home Assistant MQTT Auto-Discovery binary sensors (`obico_active`, `obico_failed`, `obico_monitoring`) enable reliable chamber-light automations across failure pauses.
 - **⚠️ Host network mode** — Required for SSDP discovery, Virtual Printer FTPS, and camera streaming. See [DOCS.md](DOCS.md) for configuration options and port conflict details (`8000`, `8883`, `3000`, `3002`, `990`, etc.).
-- **🚫 No ingress** — Bambuddy is accessed directly at `http://<your-ha-ip>:8000` (or your configured `port`). The frontend's root-context paths and WebSocket connections are incompatible with Home Assistant's Ingress iframe proxy.
+- **🚫 No ingress** — Bambuddy is accessed directly at `http://<your-ha-ip>:8000`. The frontend's root-context paths and WebSocket connections are incompatible with Home Assistant's Ingress iframe proxy.
 
 ---
 
