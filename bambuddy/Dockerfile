@@ -75,3 +75,6 @@ ENV MPLCONFIGDIR=/tmp/matplotlib
 COPY rootfs /
 RUN sed -i 's/\r$//' /etc/s6-overlay/s6-rc.d/bambuddy/type /etc/s6-overlay/s6-rc.d/bambuddy/run /etc/s6-overlay/s6-rc.d/bambuddy/finish /app/scripts/init_settings.py \
   && chmod +x /etc/s6-overlay/s6-rc.d/bambuddy/run /etc/s6-overlay/s6-rc.d/bambuddy/finish
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8000/health || exit 1

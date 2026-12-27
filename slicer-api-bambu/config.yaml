@@ -9,10 +9,8 @@ url: "https://github.com/connormxy/homeassistant-addon-bambuddy#dev"
 arch:
   - amd64
 startup: services
-boot: auto
 map:
   - type: share
     read_only: false
 ports:
   3001/tcp: 3001
-watchdog: http://[HOST]:[PORT:3001]/health
