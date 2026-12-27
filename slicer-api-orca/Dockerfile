@@ -1,4 +1,4 @@
-FROM node:22-bookworm AS build
+FROM node:26-bookworm AS build
 
 ARG ORCA_VERSION=2.5.4
 ARG TARGETARCH
