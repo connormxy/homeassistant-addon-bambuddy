@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.5.5] - 2026-12-30
+
+- **Upstream Bump**: Upgraded OrcaSlicer to `2.5.5` (official Ubuntu 24.04 `amd64` and `aarch64` AppImages).
+- **Supervisor UDS Compliance**: Prefer `SUPERVISOR_SOCKET` (`/run/supervisor/api/supervisor.sock`) for `/addons/self/info` slug lookup with TCP fallback and fail-closed `exit 1`.
+- **App Linter Compliance**: Removed obsolete `watchdog:` (using native Docker `HEALTHCHECK`) and default `boot: auto` from `config.yaml`.
+
 ## [2.5.4] - 2026-12-21
 
 - **Upstream Bump**: Upgraded OrcaSlicer to `2.5.4` (official `OrcaSlicer/OrcaSlicer` AppImages for both `amd64` and `aarch64`) and pinned `maziggy/orca-slicer-api` to `a635713` for deterministic, cache-busted builds.

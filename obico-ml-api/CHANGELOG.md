@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.12.28] - 2026-12-30
+
+- **Upstream Bump**: Updated base image to `ghcr.io/thespaghettidetective/obico-ml-api-cpu:2026.12.28` (`amd64` and `aarch64`).
+- **App Linter Compliance**: Removed obsolete `watchdog:` (using native Docker `HEALTHCHECK`) and default `boot: auto` from `config.yaml`.
+
 ## [2026.12.5] - 2026-12-21
 
 - **Slim Multi-Arch Upstream Base (~88% Smaller Image)**: Rebased from the ~5.46 GB CUDA `ml_api_base:1.4` image onto upstream `ghcr.io/thespaghettidetective/obico-ml-api-cpu:2026.12.5` (`python:3.8-slim` + CPU ONNX Runtime + pre-verified ONNX weights), reducing image size to ~650 MB across both `amd64` and `aarch64` with zero CUDA bloat.

@@ -7,7 +7,7 @@ A headless OrcaSlicer API sidecar container for local, cloud-independent slicing
 [aarch64-shield]: https://img.shields.io/badge/aarch64-yes-green.svg
 [amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
 
-This multi-arch Home Assistant add-on builds `maziggy/orca-slicer-api` (`bambuddy/profile-resolver`) together with the official **OrcaSlicer `2.5.4`** AppImages and bundled Bambu Lab (`BBL`) profiles for both `amd64` and `aarch64` hosts.
+This multi-arch Home Assistant add-on builds `maziggy/orca-slicer-api` (`bambuddy/profile-resolver`) together with the official **OrcaSlicer `2.5.5`** AppImages and bundled Bambu Lab (`BBL`) profiles for both `amd64` and `aarch64` hosts.
 
 ## Quick Setup
 

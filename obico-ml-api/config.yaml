@@ -1,6 +1,6 @@
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: "Bambuddy Obico ML API (DEV)"
-version: "2026.12.5-dev0"
+version: "2026.12.28-dev0"
 slug: bambuddy_obico_ml_dev
 image: "ghcr.io/connormxy/obico-ml-api-dev"
 stage: experimental

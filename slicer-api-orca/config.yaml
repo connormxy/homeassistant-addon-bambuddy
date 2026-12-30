@@ -1,6 +1,6 @@
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: "Bambuddy Slicer API (OrcaSlicer) (DEV)"
-version: "2.5.4-dev0"
+version: "2.5.5-dev0"
 slug: bambuddy_orca_slicer_api_dev
 image: "ghcr.io/connormxy/slicer-api-orca-dev"
 stage: experimental
