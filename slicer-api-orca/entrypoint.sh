@@ -5,10 +5,18 @@ FLAVOR="${SLICER_FLAVOR:-orca}"
 
 if [ -z "${DATA_PATH:-}" ]; then
   if [ -n "${SUPERVISOR_TOKEN:-}" ]; then
-    RAW="$(curl -fsS --max-time 5 -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" http://supervisor/addons/self/info)" || {
-      echo "FATAL resolving DATA_PATH: failed to query http://supervisor/addons/self/info" >&2
-      exit 1
-    }
+    SUP_SOCK="${SUPERVISOR_SOCKET:-/run/supervisor/api/supervisor.sock}"
+    if [ -S "$SUP_SOCK" ]; then
+      RAW="$(curl -fsS --max-time 5 --unix-socket "$SUP_SOCK" -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" http://localhost/addons/self/info)" || {
+        echo "FATAL resolving DATA_PATH: failed to query Supervisor Unix socket ($SUP_SOCK) /addons/self/info" >&2
+        exit 1
+      }
+    else
+      RAW="$(curl -fsS --max-time 5 -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" http://supervisor/addons/self/info)" || {
+        echo "FATAL resolving DATA_PATH: failed to query http://supervisor/addons/self/info" >&2
+        exit 1
+      }
+    fi
     ID="$(printf '%s' "$RAW" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const s=(d&&d.data&&d.data.slug)||''; if(!s) process.exit(1); process.stdout.write(s);")" || {
       echo "FATAL resolving DATA_PATH: empty or invalid slug from /addons/self/info" >&2
       exit 1
