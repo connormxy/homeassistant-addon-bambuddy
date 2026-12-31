@@ -13,7 +13,7 @@ This Home Assistant add-on wraps the official `ghcr.io/maziggy/bambu-studio-api:
 
 1. Install and start this add-on (port `3001` is mapped by default).
 2. In the main **Bambuddy** add-on config, `bambu_studio_api_url` already defaults to `http://127.0.0.1:3001`.
-3. In the Bambuddy Web UI, open **Settings → Workflow → Slicer** and select **Bambu Studio** as your active slicer.
+3. In the Bambuddy Web UI, open **`Settings` → `Workflow` → `Slicer & Pipelines` → `Slicer`**, toggle **Use Slicer API** on, and select **Bambu Studio** as your active slicer.
 
 ## Persistent Data
 

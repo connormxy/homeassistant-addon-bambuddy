@@ -42,12 +42,12 @@ Install the main **Bambuddy** app **and** any optional sidecars you need.
 - **Home Assistant API**: API connectivity is automatic — the Supervisor injects the necessary tokens at startup, including support for modern HA `notify.send_message` entities. Configure notifications in Bambuddy's `Settings` > `Notifications`.
 - **MQTT**: If the [Mosquitto add-on](https://github.com/home-assistant/addons/tree/master/mosquitto) is installed, broker credentials are auto-detected from the Supervisor on first startup (and can be overridden inside Bambuddy's Web UI).
 - **Timezone**: Automatically injected by the Supervisor.
-- **Native HA MQTT Discovery & MCP (`v1.4.0+`)**: Upstream Bambuddy includes native Home Assistant MQTT Auto-Discovery and a built-in Model Context Protocol server at `http://<your-ha-ip>:8000/mcp`.
+- **Native HA MQTT Discovery & MCP (`v1.4.0+`)**: Upstream Bambuddy includes native Home Assistant MQTT Auto-Discovery and a built-in Model Context Protocol server at `http://<your-ha-ip>:8000/mcp` (opt-in under `Settings` → `API Keys` → `MCP Server`; requires Authentication enabled and an API key).
 
 ### ⚙️ Local "One-Click" Slicing: Bambu Studio and/or OrcaSlicer
 - **Automatic slicing in browser** — Install either or both headless slicer sidecars to slice `.3mf` files on demand directly inside Bambuddy without cloud dependencies.
-- **Pre-wired defaults** — Bambuddy defaults to `http://127.0.0.1:3001` (Bambu Studio) and `http://127.0.0.1:3003` (OrcaSlicer) for co-located sidecars, and lets you select your preferred slicer in the add-on config or `Settings` > `Workflow`.
-- **Persistent custom profiles** — Uploaded custom slicer profiles are stored in channel-isolated `/share/bambuddy/slicer/{bambu,orca}` directories (`slicer-api-bambu` is `amd64`-only because Bambu Studio's Linux CLI is x86_64-only; `slicer-api-orca` supports both `amd64` and `aarch64`).
+- **Pre-wired defaults** — Bambuddy defaults to `http://127.0.0.1:3001` (Bambu Studio) and `http://127.0.0.1:3003` (OrcaSlicer) for co-located sidecars, and lets you select your preferred slicer in the add-on config or `Settings` → `Workflow` → `Slicer & Pipelines` → `Slicer` (toggle **Use Slicer API** on to route browser slicing through the sidecars).
+- **Persistent custom profiles** — Uploaded custom slicer profiles are stored in channel-isolated `/share/bambuddy/slicer/{bambu,orca}` directories (or `/share/bambuddy-dev/slicer/{bambu,orca}` on the Dev channel); `slicer-api-bambu` is `amd64`-only because Bambu Studio's Linux CLI is x86_64-only, while `slicer-api-orca` supports both `amd64` and `aarch64`.
 - **OrcaSlicer compatibility note** — Some `.3mf` files created by recent Bambu Studio releases may not slice cleanly in OrcaSlicer; on `amd64` hosts, installing **Slicer API (Bambu Studio)** is recommended if you primarily author projects in Bambu Studio.
 
 ### 🖼️ Prebuilt Multi-Arch Images & Empty Plate Detection (OpenCV)
@@ -72,7 +72,7 @@ Bambuddy runs in `host_network: true` mode. This is required by Bambu Lab printe
 - Virtual Printer FTPS file transfers
 - Camera streaming
 
-**Port conflict warning** — Bambuddy binds several ports on the host (`8000` configurable via `port`, plus `8883`, `3000`, `3002`, `322`, `990`, `2021`, `6000`, and passive FTPS range `50000–50100`). Review [bambuddy/DOCS.md](./bambuddy/DOCS.md) for the full list and check for conflicts with other add-ons (notably Z-Wave JS UI on port `3000` and Mosquitto TLS on port `8883`).
+**Port conflict warning** — Bambuddy binds several ports on the host (`8000` fixed Web UI/API port, plus `8883`, `3000`, `3002`, `322`, `990`, `2021`, `6000`, and passive FTPS range `50000–50100`). Review [bambuddy/DOCS.md](./bambuddy/DOCS.md) for the full list and check for conflicts with other add-ons (notably Z-Wave JS UI on port `3000` and Mosquitto TLS on port `8883`).
 
 ### 🚫 Ingress Not Supported
 Bambuddy is accessed directly via its web UI at `http://<your-ha-ip>:8000` — it **cannot** run behind Home Assistant's Ingress iframe proxy. The frontend uses fixed root-context paths and WebSocket connections incompatible with Ingress's dynamic `/api/hassio_ingress/<token>/` rewriting. [Bambuddy](https://github.com/maziggy/bambuddy) works cleanly over Tailscale (for example, via the [Tailscale HA Community App](https://github.com/hassio-addons/app-tailscale)) for straightforward remote access.
@@ -87,8 +87,8 @@ Bambuddy is accessed directly via its web UI at `http://<your-ha-ip>:8000` — i
    ```text
    https://github.com/connormxy/homeassistant-addon-bambuddy#dev
    ```
-2. Install the [**Bambuddy** app](https://my.home-assistant.io/redirect/supervisor_app/?app=628c28a8_bambuddy) from the [App Store](https://my.home-assistant.io/redirect/supervisor_store/).
-3. *(Optional)* Install [**Slicer API (OrcaSlicer)**](https://my.home-assistant.io/redirect/supervisor_app/?app=628c28a8_bambuddy_orca_slicer_api) and/or [**Slicer API (Bambu Studio)**](https://my.home-assistant.io/redirect/supervisor_app/?app=628c28a8_bambuddy_bambu_studio_api) for automatic slicing, and [**Obico ML API**](https://my.home-assistant.io/redirect/supervisor_app/?app=628c28a8_bambuddy_obico_ml) for local AI failure detection.
+2. Install the [**Bambuddy** app](https://my.home-assistant.io/redirect/supervisor_app/?app=46c1ab15_bambuddy-dev) from the [App Store](https://my.home-assistant.io/redirect/supervisor_store/).
+3. *(Optional)* Install [**Slicer API (OrcaSlicer)**](https://my.home-assistant.io/redirect/supervisor_app/?app=46c1ab15_bambuddy_orca_slicer_api_dev) and/or [**Slicer API (Bambu Studio)**](https://my.home-assistant.io/redirect/supervisor_app/?app=46c1ab15_bambuddy_bambu_studio_api_dev) for automatic slicing, and [**Obico ML API**](https://my.home-assistant.io/redirect/supervisor_app/?app=46c1ab15_bambuddy_obico_ml_dev) for local AI failure detection.
 4. Start the apps — Home Assistant API, MQTT, and local sidecar URLs are wired automatically.
 
 ## Configuration & Documentation

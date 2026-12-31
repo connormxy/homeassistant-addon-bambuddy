@@ -13,7 +13,7 @@ This multi-arch Home Assistant add-on builds `maziggy/orca-slicer-api` (`bambudd
 
 1. Install and start this add-on (port `3003` is mapped by default).
 2. In the main **Bambuddy** add-on config, `orcaslicer_api_url` already defaults to `http://127.0.0.1:3003`.
-3. In the Bambuddy Web UI, open **Settings → Workflow → Slicer** and select **OrcaSlicer** as your active slicer.
+3. In the Bambuddy Web UI, open **`Settings` → `Workflow` → `Slicer & Pipelines` → `Slicer`**, toggle **Use Slicer API** on, and select **OrcaSlicer** as your active slicer.
 
 ## Persistent Data
 

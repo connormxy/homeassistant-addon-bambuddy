@@ -10,7 +10,7 @@ This add-on was originally adapted from **[nobodyguy's obico_ml_ha_addon](https:
 The core AI engine and slim CPU ONNX container are powered by the open-source **[Obico Server](https://github.com/TheSpaghettiDetective/obico-server)** project (formerly The Spaghetti Detective).
 
 ## Features
-- Slim CPU-only ONNX Runtime image (~650 MB vs ~5.46 GB legacy CUDA image) with pre-verified model weights for both `amd64` and `aarch64`.
+- Slim CPU-only ONNX Runtime image (~693 MB uncompressed vs ~5.46 GB legacy CUDA image) with pre-verified model weights for both `amd64` and `aarch64`.
 - Preserved upstream `GET /p/` (including `ML_API_TOKEN` Bearer auth, `X-Deadline`, and retry logic) and `GET /hc/` healthcheck.
 - Enhanced `POST /detect/` endpoint returning pre-annotated bounding box snapshots (can be toggled off via `draw_bounding_boxes`).
 - Seamless integration with the Bambuddy add-on.
