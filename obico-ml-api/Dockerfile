@@ -1,4 +1,4 @@
-ARG OBICO_ML_VERSION="2026.12.28"
+ARG OBICO_ML_VERSION="2027.1.3"
 
 FROM ghcr.io/thespaghettidetective/obico-ml-api-cpu:${OBICO_ML_VERSION}
 
